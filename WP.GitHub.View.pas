@@ -10,7 +10,6 @@ interface
 uses
   Winapi.Windows, Winapi.Messages, Winapi.ShellAPI, System.SysUtils, System.Classes, System.Types,
   System.Math, System.StrUtils, System.IOUtils, System.UITypes, System.Generics.Collections,
-  System.Generics.Defaults,
   System.Win.Registry, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus,
   Vcl.WinXCtrls, Vcl.Themes, Vcl.GraphUtil, Vcl.ControlList, Vcl.Buttons, ToolsAPI,
   WP.GitHub.Helper, WP.GitHub.Constants, WP.GitHub.Setting, WP.GitHub.Repository, WP.GitHub.Caption;
@@ -167,7 +166,6 @@ const
   cGap = 4;
   cAvatarSize = 40;
   cFavoriteSize = 28;
-  cTopCount = 10;
   cWheelFactor = 8;
   cMaxDescriptionLines = 2;
   cFetchTimeout = 60000;
@@ -487,7 +485,7 @@ begin
   else if FRepositories = nil then
     lbl_Status.Caption := ''
   else if FShowFavorites then
-    lbl_Status.Caption := Format('%d favorites', [FRowCount])
+    lbl_Status.Caption := Format('Favorites: %d', [FRowCount])
   else
     lbl_Status.Caption := Format('%d of %d repositories, updated %s',
       [FRowCount, Length(FRepositories), FormatDateTime('dd.mm.yyyy hh:nn', FListTime)]);
@@ -624,29 +622,9 @@ begin
 end;
 
 procedure TMainFrame.SortRows;
-var
-  LvCount: Integer;
 begin
-  TArray.Sort<TRepository>(FRepositories, TComparer<TRepository>.Construct(
-    function(const ALeft, ARight: TRepository): Integer
-    begin
-      Result := ARight.StarCount - ALeft.StarCount;
-      if Result = 0 then
-        Result := CompareText(ALeft.RepoURL, ARight.RepoURL);
-    end));
-  if not FSortAscending then
-    Exit;
-
-  // The top 10 stay the ones with the most stars, only their order changes
-  LvCount := Length(FRepositories);
-  if chk_TopTen.Checked and not FShowFavorites then
-    LvCount := Min(LvCount, cTopCount);
-  for var I := 0 to LvCount div 2 - 1 do
-  begin
-    var LvRepository := FRepositories[I];
-    FRepositories[I] := FRepositories[LvCount - 1 - I];
-    FRepositories[LvCount - 1 - I] := LvRepository;
-  end;
+  FRowCount := VisibleCount(FRepositories, chk_TopTen.Checked and not FShowFavorites);
+  SortByStars(FRepositories, FRowCount, FSortAscending);
 end;
 
 /// Lets the rows appear one by one from the top
@@ -677,9 +655,7 @@ var
   LvBitmap: TBitmap;
   LvCount, LvLong, LvLineHeight, LvHeight: Integer;
 begin
-  LvCount := Length(FRepositories);
-  if chk_TopTen.Checked and not FShowFavorites then
-    LvCount := Min(LvCount, cTopCount);
+  LvCount := VisibleCount(FRepositories, chk_TopTen.Checked and not FShowFavorites);
   FRowCount := LvCount;
 
   // Always without the scroll bar, so that its appearance does not change the text
@@ -985,6 +961,7 @@ begin
     FMenuRepository := FRepositories[ControlList1.ItemIndex];
     mniFavorites.Caption := IfThen(FFavorites.ContainsKey(FMenuRepository.RepoURL),
       'Remove from favorites', 'Add to favorites');
+    mniGitCloneOpenProject.Visible := SameText(FMenuRepository.Language, cPascal); // GitHub calls Delphi that too
   end;
 end;
 

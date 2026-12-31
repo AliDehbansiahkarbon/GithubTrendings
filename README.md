@@ -9,7 +9,7 @@ This plugin keeps you updated on the community's latest achievements without the
 - Add or remove favorite repositories (heart button or right-click on a repository).
 - Options for different periods: Daily, Weekly, Monthly, and Yearly.
 - Top 10 list for all periods.
-- Git Clone(& try to open the project) - **Git.exe must be installed** and available in the PATH or selected in the settings.
+- Git Clone, and for Pascal/Delphi repositories also Git Clone & Open Project - **Git.exe must be installed** and available in the PATH or selected in the settings.
 - All network, JSON and image work runs in a separate process (`GitHubTrendingFetcher.exe`), so a slow or failing request does not affect the IDE.
 - The last result is shown immediately while the new one is loading.
 
@@ -21,19 +21,21 @@ This plugin keeps you updated on the community's latest achievements without the
  
 ## Screenshots
 
-<img src="https://github.com/user-attachments/assets/9c4955e0-7e0d-428d-a6a0-c0aa7f40a3c7" alt="image" height="600" width="400">
-<img src="https://github.com/user-attachments/assets/cb564d3e-45db-4e3b-81d9-592ead1a40e7" alt="image" height="600" width="400">
+<img src="Resources/ScreenshotDark.png" alt="Trending list in the dark theme" width="400"> <img src="Resources/ScreenshotLight.png" alt="Trending list in the light theme" width="400">
 
+On the welcome page:
 
-## Favorites, Git Clone(**Git.exe must be installed**) and try to open the downloaded project in the IDE.
-![image](https://github.com/user-attachments/assets/ed73f2b0-0c27-43d9-b172-96b3f93484c9)
+![The plugin next to the IDE's own welcome page panels](Resources/ScreenshotIDE.png)
 
-### Demo Video(**Git.exe must be installed**)
+## Demo
 
-![](https://github.com/AliDehbansiahkarbon/GithubTrendings/blob/master/Resources/CloneDemo.gif)
+Languages, periods, sorting and favorites:
 
+![Browsing the trending list](Resources/Demo.gif)
 
+### Favorites, Git Clone (**Git.exe must be installed**) and opening the downloaded project in the IDE
 
+![Cloning a favorite repository and opening its project](Resources/CloneDemo.gif)
 
 <hr>
 <p align="center">

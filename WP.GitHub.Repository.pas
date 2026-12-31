@@ -26,16 +26,22 @@ function AvatarFileName(const AAvatarUrl: string): string;
 /// The URL encoded language part of the GitHub search, empty for all languages
 function LanguageFilter(const ALanguage: string): string;
 function LoadRepositories(const AFileName: string): TArray<TRepository>;
+/// The number of rows to show, ATopOnly limits them to the top 10
+function VisibleCount(const ARepositories: TArray<TRepository>; ATopOnly: Boolean): Integer;
+/// Most stars first. Ascending reverses only the first ACount, so the top 10 stay the ones with the most stars.
+procedure SortByStars(var ARepositories: TArray<TRepository>; ACount: Integer; AAscending: Boolean);
 /// Readers never see a half-written file.
 procedure ReplaceFile(const ATempName, AFileName: string);
 
 implementation
 
 uses
-  Winapi.Windows, System.SysUtils, System.Classes, System.DateUtils, WP.GitHub.Constants;
+  Winapi.Windows, System.SysUtils, System.Classes, System.DateUtils, System.Math, System.Generics.Collections,
+  System.Generics.Defaults, WP.GitHub.Constants;
 
 const
   cFieldCount = 10;
+  cTopCount = 10;
 
 function CacheDir: string;
 begin
@@ -85,6 +91,33 @@ begin
         Result := Result + [LvRepository];
   finally
     LvLines.Free;
+  end;
+end;
+
+function VisibleCount(const ARepositories: TArray<TRepository>; ATopOnly: Boolean): Integer;
+begin
+  Result := Length(ARepositories);
+  if ATopOnly then
+    Result := Min(Result, cTopCount);
+end;
+
+procedure SortByStars(var ARepositories: TArray<TRepository>; ACount: Integer; AAscending: Boolean);
+begin
+  TArray.Sort<TRepository>(ARepositories, TComparer<TRepository>.Construct(
+    function(const ALeft, ARight: TRepository): Integer
+    begin
+      Result := ARight.StarCount - ALeft.StarCount;
+      if Result = 0 then
+        Result := CompareText(ALeft.RepoURL, ARight.RepoURL);
+    end));
+  if not AAscending then
+    Exit;
+
+  for var I := 0 to ACount div 2 - 1 do
+  begin
+    var LvRepository := ARepositories[I];
+    ARepositories[I] := ARepositories[ACount - 1 - I];
+    ARepositories[ACount - 1 - I] := LvRepository;
   end;
 end;
 

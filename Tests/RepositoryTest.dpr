@@ -11,6 +11,7 @@ uses
 
 var
   LvIn, LvOut: TRepository;
+  LvList: TArray<TRepository>;
 begin
   try
     LvIn := Default(TRepository);
@@ -38,6 +39,19 @@ begin
     Assert(LanguageFilter(cC) = 'language:c+language:c%2B%2B+', 'C and C++');
     Assert(LanguageFilter(cCSharp) = 'language:c%23+', 'C#');
     Assert(LanguageFilter(cAny) = '', 'any language');
+
+    SetLength(LvList, 12);
+    for var I := 0 to High(LvList) do
+      LvList[I].StarCount := (I * 5) mod 12 + 1; // 1..12, mixed
+    Assert(VisibleCount(LvList, True) = 10, 'top 10 are ten rows');
+    Assert(VisibleCount(LvList, False) = 12, 'all rows');
+    Assert(VisibleCount(nil, True) = 0, 'no rows');
+    SortByStars(LvList, 10, False);
+    Assert((LvList[0].StarCount = 12) and (LvList[11].StarCount = 1), 'most stars first');
+    SortByStars(LvList, 10, True);
+    Assert((LvList[0].StarCount = 3) and (LvList[9].StarCount = 12), 'ascending keeps the top 10');
+    SortByStars(LvList, 12, True);
+    Assert((LvList[0].StarCount = 1) and (LvList[11].StarCount = 12), 'ascending without top 10');
     Writeln('OK');
   except
     on E: Exception do

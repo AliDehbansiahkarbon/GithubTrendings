@@ -37,7 +37,9 @@ begin
   LvStartupInfo := Default(TStartupInfo);
   LvStartupInfo.cb := SizeOf(LvStartupInfo);
   UniqueString(ACommandLine); // CreateProcess writes into it
-  Win32Check(CreateProcess(nil, PChar(ACommandLine), nil, nil, False, AFlags, nil, nil, LvStartupInfo, LvProcessInfo));
+  // Not in the current folder: cmd.exe would prefer a git.bat of an opened project to the git in the PATH
+  Win32Check(CreateProcess(nil, PChar(ACommandLine), nil, nil, False, AFlags, nil,
+    PChar(GetEnvironmentVariable('SystemRoot')), LvStartupInfo, LvProcessInfo));
   CloseHandle(LvProcessInfo.hThread);
   Result := LvProcessInfo.hProcess;
 end;
@@ -126,17 +128,15 @@ class function TGitHubHelper.FindFirstDelphiProject(const Directory: string): st
 var
   Files: TArray<string>;
 begin
+  // The main folder first, the subfolders often contain only samples
+  for var LvOption in [TSearchOption.soTopDirectoryOnly, TSearchOption.soAllDirectories] do
+    for var LvMask in ['*.groupproj', '*.dproj', '*.dpr'] do
+    begin
+      Files := TDirectory.GetFiles(Directory, LvMask, LvOption);
+      if Length(Files) > 0 then
+        Exit(Files[0]);
+    end;
   Result := '';
-  Files := TDirectory.GetFiles(Directory, '*.dproj', TSearchOption.soAllDirectories);
-
-  if Length(Files) = 0 then
-    Files := TDirectory.GetFiles(Directory, '*.dpr', TSearchOption.soAllDirectories);
-
-  if Length(Files) = 0 then
-    Files := TDirectory.GetFiles(Directory, '*.cbproj', TSearchOption.soAllDirectories);
-
-  if Length(Files) > 0 then
-    Result := Files[0];
 end;
 
 end.

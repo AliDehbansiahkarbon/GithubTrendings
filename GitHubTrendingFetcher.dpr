@@ -194,8 +194,12 @@ end;
 procedure DeleteOldAvatars;
 begin
   for var LvFile in TDirectory.GetFiles(CacheDir, '*.png') + TDirectory.GetFiles(CacheDir, '*.tmp') do
-    if DaysBetween(Now, TFile.GetLastWriteTime(LvFile)) > cAvatarDays then
-      DeleteFile(PChar(LvFile));
+    try
+      if DaysBetween(Now, TFile.GetLastWriteTime(LvFile)) > cAvatarDays then
+        DeleteFile(PChar(LvFile));
+    except
+      // The fetcher of another IDE was faster.
+    end;
 end;
 
 procedure Run;
@@ -205,6 +209,7 @@ begin
   ForceDirectories(CacheDir);
   if SameText(ParamStr(1), 'list') and (ParamCount = 3) then
   begin
+    DeleteFile(PChar(ListFileName(ParamStr(2), ParamStr(3)) + '.err')); // of an earlier run
     try
       LvURLs := FetchList(ParamStr(2), ParamStr(3));
     except

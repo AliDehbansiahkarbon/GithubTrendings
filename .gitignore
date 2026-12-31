@@ -49,6 +49,7 @@
 *.drc
 *.map
 *.dres
+GitHubTrendingFetcher.res
 *.rsm
 *.tds
 *.dcu
