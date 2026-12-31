@@ -40,7 +40,7 @@ procedure Register;
 implementation
 
 uses
-  WP.GitHub.View;
+  WP.GitHub.View, WP.GitHub.Caption;
 
 procedure Register;
 begin
@@ -78,18 +78,21 @@ end;
 function TWPDemoPlugInCreator.CreateView: TFrame;
 var
   LPluginView: INTAWelcomePageCaptionFrame;
-//  LFrame: TMainFrame;
+  LTitle: TCaptionFrame;
 begin
-//  if not Assigned(FWPPluginView) then
-//    FWPPluginView := TMainFrame.Create(nil);
-//  Result := FWPPluginView;
   if not Assigned(FWPPluginView) then
-    FWPPluginView := WelcomePagePluginService.CreateCaptionFrame(cPluginID, cPluginName, nil);
-
-  if Supports(FWPPluginView, INTAWelcomePageCaptionFrame, LPluginView) then
   begin
-    MainFrame := TMainFrame.Create(FWPPluginView);
-    LPluginView.SetClientFrame(MainFrame);
+    FWPPluginView := WelcomePagePluginService.CreateCaptionFrame(cPluginID, cPluginName, nil);
+    if Supports(FWPPluginView, INTAWelcomePageCaptionFrame, LPluginView) then
+    begin
+      MainFrame := TMainFrame.Create(FWPPluginView);
+      LPluginView.SetClientFrame(MainFrame);
+
+      LTitle := TCaptionFrame.Create(FWPPluginView);
+      LTitle.lblTitle.Caption := cPluginName;
+      LPluginView.SetCaptionFrame(LTitle);
+      MainFrame.Title := LTitle;
+    end;
   end;
   Result := FWPPluginView;
 end;

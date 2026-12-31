@@ -39,9 +39,10 @@ requires
 contains
   WP.GitHub.Constants in 'WP.GitHub.Constants.pas',
   WP.GitHub.Creator in 'WP.GitHub.Creator.pas',
+  WP.GitHub.Caption in 'WP.GitHub.Caption.pas' {CaptionFrame: TFrame},
   WP.GitHub.View in 'WP.GitHub.View.pas' {MainFrame: TFrame},
   WP.GitHub.Helper in 'WP.GitHub.Helper.pas',
-  WP.GitHub.LinkLabelEx in 'WP.GitHub.LinkLabelEx.pas',
+  WP.GitHub.Repository in 'WP.GitHub.Repository.pas',
   WP.GitHub.Setting in 'WP.GitHub.Setting.pas' {Frm_Settings},
   WP.GitHub.CustomMessage in 'WP.GitHub.CustomMessage.pas' {Frm_CustomMSG},
   WP.SplashIcon.Registration in 'WP.SplashIcon.Registration.pas';

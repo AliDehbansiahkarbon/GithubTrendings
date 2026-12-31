@@ -131,12 +131,16 @@
         <DCCReference Include="designide.dcp"/>
         <DCCReference Include="WP.GitHub.Constants.pas"/>
         <DCCReference Include="WP.GitHub.Creator.pas"/>
+        <DCCReference Include="WP.GitHub.Caption.pas">
+            <Form>CaptionFrame</Form>
+            <DesignClass>TFrame</DesignClass>
+        </DCCReference>
         <DCCReference Include="WP.GitHub.View.pas">
             <Form>MainFrame</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
         <DCCReference Include="WP.GitHub.Helper.pas"/>
-        <DCCReference Include="WP.GitHub.LinkLabelEx.pas"/>
+        <DCCReference Include="WP.GitHub.Repository.pas"/>
         <DCCReference Include="WP.GitHub.Setting.pas">
             <Form>Frm_Settings</Form>
         </DCCReference>
@@ -144,22 +148,6 @@
             <Form>Frm_CustomMSG</Form>
         </DCCReference>
         <DCCReference Include="WP.SplashIcon.Registration.pas"/>
-        <RcItem Include="Resources\Star.bmp">
-            <ResourceType>BITMAP</ResourceType>
-            <ResourceId>STAR</ResourceId>
-        </RcItem>
-        <RcItem Include="Resources\Fork.bmp">
-            <ResourceType>BITMAP</ResourceType>
-            <ResourceId>FORK</ResourceId>
-        </RcItem>
-        <RcItem Include="Resources\Issue.bmp">
-            <ResourceType>BITMAP</ResourceType>
-            <ResourceId>ISSUE</ResourceId>
-        </RcItem>
-        <RcItem Include="Resources\Fav.bmp">
-            <ResourceType>BITMAP</ResourceType>
-            <ResourceId>FAV</ResourceId>
-        </RcItem>
         <RcItem Include="Resources\Splash.bmp">
             <ResourceType>BITMAP</ResourceType>
             <ResourceId>SPLASH</ResourceId>

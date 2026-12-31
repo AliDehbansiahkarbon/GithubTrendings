@@ -8,15 +8,12 @@ unit WP.GitHub.View;
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes,
-  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls,
-  Vcl.Menus, System.JSON, System.Net.HttpClient, System.Net.URLClient, System.Generics.Collections,
-  System.Net.HttpClientComponent, WP.GitHub.Helper, System.Threading, Vcl.WinXCtrls, Winapi.ShellAPI,
-  Vcl.Themes, ToolsAPI, Vcl.Imaging.jpeg, Vcl.GraphUtil, System.Generics.Defaults,
-  System.Math, WP.GitHub.LinkLabelEx, Vcl.Imaging.pngimage, WP.GitHub.Constants,
-  Vcl.ControlList, System.Win.Registry, WP.GitHub.Setting, Vcl.Buttons,
-  System.ImageList, Vcl.ImgList, Vcl.VirtualImageList, System.StrUtils,
-  Vcl.BaseImageCollection, Vcl.ImageCollection;
+  Winapi.Windows, Winapi.Messages, Winapi.ShellAPI, System.SysUtils, System.Classes, System.Types,
+  System.Math, System.StrUtils, System.IOUtils, System.UITypes, System.Generics.Collections,
+  System.Generics.Defaults,
+  System.Win.Registry, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus,
+  Vcl.WinXCtrls, Vcl.Themes, Vcl.GraphUtil, Vcl.ControlList, Vcl.Buttons, ToolsAPI,
+  WP.GitHub.Helper, WP.GitHub.Constants, WP.GitHub.Setting, WP.GitHub.Repository, WP.GitHub.Caption;
 
 type
   TStyleNotifier = class(TNotifierObject, INTAIDEThemingServicesNotifier)
@@ -25,18 +22,15 @@ type
     procedure ChangedTheme;
   end;
 
-  TRepository = record
-    RepoName: string;
-    RepoURL: string;
-    Author: string;
-    AvatarUrl: string;
-    Description: string;
-    Language: string;
-    StarCount: Integer;
-    ForkCount: Integer;
-    IssuCount: Integer;
-    CreatedDate: TDateTime;
+  /// The control behind the lists of the IDE's own welcome page panels. It never erases its background
+  /// and paints from a bitmap, so it does not flicker. Its smooth scrolling is only 12 pixels per notch.
+  TControlList = class(Vcl.ControlList.TControlList)
+  private
+    procedure WMMouseWheel(var Message: TWMMouseWheel); message WM_MOUSEWHEEL;
   end;
+
+  TRowPart = (rpNone, rpTitle, rpAvatar, rpFavorite);
+  TRowFont = (rfTitle, rfText, rfInfo, rfSymbol, rfFavorite);
 
   TMainFrame = class(TFrame)
     PopupMenuPeriod: TPopupMenu;
@@ -45,17 +39,13 @@ type
     mniMonthly: TMenuItem;
     pnlBottom: TPanel;
     Btn_LoadRepositories: TButton;
-    ActivityIndicator1: TActivityIndicator;
-    ScrollBox: TScrollBox;
     mniYearly: TMenuItem;
-    lbl_RepoCount: TLabel;
+    lbl_Status: TLabel;
     Btn_ChangeLanguage: TButton;
     PopupMenuLanguage: TPopupMenu;
-    mniPascal: TMenuItem;
-    mniSQL: TMenuItem;
-    mniC: TMenuItem;
     ControlList1: TControlList;
     PopupMenuRepoPanel: TPopupMenu;
+    mniOpen: TMenuItem;
     mniFavorites: TMenuItem;
     mniGitClone: TMenuItem;
     pnlTop: TPanel;
@@ -64,1132 +54,1090 @@ type
     btnFavorite: TSpeedButton;
     chk_TopTen: TCheckBox;
     mniGitCloneOpenProject: TMenuItem;
-    ilTitleFrame: TVirtualImageList;
-    ImageCollection1: TImageCollection;
-    btnStop: TSpeedButton;
-    procedure mniDailyClick(Sender: TObject);
-    procedure mniWeeklyClick(Sender: TObject);
-    procedure mniMonthlyClick(Sender: TObject);
-    procedure mniYearlyClick(Sender: TObject);
-    procedure ImgClick(Sender: TObject);
-    procedure PanelResize(Sender: TObject);
-    procedure mniPascalClick(Sender: TObject);
-    procedure mniCClick(Sender: TObject);
-    procedure mniSQLClick(Sender: TObject);
+    TimerProcess: TTimer;
+    TimerReveal: TTimer;
+    btnSort: TSpeedButton;
+    procedure DropDownClick(Sender: TObject);
+    procedure PeriodClick(Sender: TObject);
+    procedure LanguageClick(Sender: TObject);
     procedure chk_TopTenClick(Sender: TObject);
-    procedure PopupMenuRepoPanelPopup(Sender: TObject);
+    procedure mniOpenClick(Sender: TObject);
     procedure mniFavoritesClick(Sender: TObject);
     procedure mniGitCloneClick(Sender: TObject);
     procedure btnSettingClick(Sender: TObject);
     procedure btnReloadClick(Sender: TObject);
     procedure btnFavoriteClick(Sender: TObject);
     procedure mniGitCloneOpenProjectClick(Sender: TObject);
-    procedure btnStopClick(Sender: TObject);
+    procedure TimerProcessTimer(Sender: TObject);
+    procedure TimerRevealTimer(Sender: TObject);
+    procedure btnSortClick(Sender: TObject);
+    procedure ControlList1AfterDrawItem(AIndex: Integer; ACanvas: TCanvas; ARect: TRect; AState: TOwnerDrawState);
+    procedure ControlList1AfterDrawItems(ACanvas: TCanvas; ARect: TRect);
+    procedure ControlList1BeforeDrawItems(ACanvas: TCanvas; ARect: TRect);
+    procedure ControlList1GetItemHint(const AIndex: Integer; var AHint: string);
+    procedure ControlList1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+    procedure ControlList1MouseLeave(Sender: TObject);
+    procedure ControlList1MouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure ControlList1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure ControlList1ContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
   private
+    FTitle: TCaptionFrame;
     FStylingNotifierIndex: Integer;
     FPeriod: string;
     FLanguage: string;
-    FRepositoryList: TList<TRepository>;
-    FStyleNotifier: TStyleNotifier;
-    LastClickedLinkLabelEx: TLinkLabelEx;
-    FavoriteListLoaded: Boolean;
-    FDesignPPI: Integer;
-    FLastPPI: Integer;
-    FCreationTime: Boolean;
-    FStop: Boolean;
+    FRepositories: TArray<TRepository>;
+    FFavorites: TDictionary<string, string>; // repository URL -> registry key name
+    FAvatars: TObjectDictionary<string, TGraphic>;
+    FShowFavorites: Boolean;
+    FMessage: string;
+    FDescriptionLines: Integer;
+    FSortAscending: Boolean;
+    FRowCount: Integer;
+    FRevealed: Integer; // rows shown so far while they appear one by one
+    FRevealNew: Boolean; // the list that is being fetched has to appear one by one
+    FRowWidth: Integer;
+    FMenuRepository: TRepository; // a copy, the list may be replaced while the menu is open
+    FHoverIndex: Integer;
+    FHoverPart: TRowPart;
+    FFetch: THandle;
+    FFetchStarted: UInt64;
+    FFetchIsList: Boolean;
+    FLoading: Boolean; // waiting for the list itself, the avatars come later
+    FListTime: TDateTime;
+    FClone: THandle;
+    FCloneFolder: string;
     procedure RefreshList;
-    procedure AddRepository(const AIndex: Integer; const ARepository: TRepository; AThemingEnabled: Boolean; AColor: TColor);
-    procedure LinkLabel_RepositoryLinkClick(Sender: TObject);
-    procedure UpdateUI(AIsEmpty: Boolean = False; AMsg: string = '');
-    procedure ChangePeriod(const AListType: string);
-    procedure ChangeLanguage(const ALang: string);
-    procedure LoadImageFromResource(const AImage: TImage; const AResourceName: string);
-    procedure SaveToFavorites(AIndex: Integer);
-    procedure RemoveFromFavorites(AIndex: Integer);
-    function LoadFavorites: Boolean;
-    function IsAlreadyFavorite(ALinkLabel: TLinkLabelEx): Boolean;
-    function Dpi(const V: Integer): Integer; inline;
-    procedure LayoutRepositoryPanel(const APanel: TPanel);
-    function GetSafePPI(const Ref: TControl): Integer;
-    function Px(const Ref: TControl; const V: Integer): Integer;
-    procedure InitListChrome;
+    procedure ShowFavorites;
+    procedure StopFetch;
+    procedure StartFetch(const AArguments: string);
+    procedure CheckFetch;
+    procedure ShowFailure(const AMessage: string);
+    procedure CheckClone;
+    procedure UpdateButtons;
+    procedure UpdateStatus;
+    procedure UpdateToolbar;
+    procedure UpdateRows;
+    procedure SortRows;
+    procedure StartReveal;
+    procedure LoadList;
+    function ListFile: string;
+    function LoadFavorites: TArray<TRepository>;
+    procedure ToggleFavorite(const ARepository: TRepository);
+    procedure OpenURL(const AURL: string);
+    procedure OpenRepository(const ARepository: TRepository);
+    procedure Clone(AOpenProject: Boolean);
+    procedure ApplyTheme;
+    procedure SetTitle(AValue: TCaptionFrame);
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    function Px(AValue: Integer): Integer;
+    function ColorOf(ASystemColor: TColor): TColor;
+    procedure SetFont(ACanvas: TCanvas; AFont: TRowFont);
+    function TitleOf(const ARepository: TRepository): string;
+    function DescriptionOf(const ARepository: TRepository): string;
+    function DescriptionHeight(ACanvas: TCanvas; const AText: string; AWidth: Integer): Integer;
+    function TextLeft: Integer;
+    function TextWidth: Integer;
+    function PartRect(ACanvas: TCanvas; AIndex: Integer; APart: TRowPart): TRect;
+    function PartAt(AIndex, X, Y: Integer): TRowPart;
+    procedure SetHover(AIndex: Integer; APart: TRowPart);
+    procedure DrawAvatar(ACanvas: TCanvas; const ARect: TRect; const ARepository: TRepository);
   protected
     procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
+    procedure Resize; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    procedure PullRepoList;
-    procedure ClearScrollBox;
+    /// The title line above this frame, it shows the activity indicator
+    property Title: TCaptionFrame read FTitle write SetTitle;
   end;
 
-  var
-    MainFrame: TMainFrame;
+var
+  MainFrame: TMainFrame;
 
 implementation
 
-uses
-  WP.GitHub.Creator;
-
 {$R *.dfm}
 
-procedure TMainFrame.PanelResize(Sender: TObject);
+const
+  // Sizes for 96 DPI, always used through Px.
+  cToolbarHeight = 40;
+  cToolbarMargin = 6;
+  cToolbarWidth = 424; // needed to show everything in one row
+  cPadding = 12;
+  cGap = 4;
+  cAvatarSize = 40;
+  cFavoriteSize = 28;
+  cTopCount = 10;
+  cWheelFactor = 8;
+  cMaxDescriptionLines = 2;
+  cFetchTimeout = 60000;
+
+  cGlyphReload = #$E72C;
+  cGlyphStop = #$E711;
+  cGlyphUp = #$E74A;
+  cGlyphDown = #$E74B;
+  cGlyphHeart = #$EB51;
+  cGlyphHeartFilled = #$EB52;
+
+  cPeriods: array[0..3] of string = (cDaily, cWeekly, cMonthly, cYearly);
+
+{ TControlList }
+
+procedure TControlList.WMMouseWheel(var Message: TWMMouseWheel);
 begin
-  if not FCreationTime then
-    LayoutRepositoryPanel(TPanel(Sender)); // keep the item coherent
+  Message.WheelDelta := EnsureRange(MulDiv(Message.WheelDelta * cWheelFactor, CurrentPPI, 96), Low(SmallInt), High(SmallInt));
+  inherited;
 end;
 
-procedure TMainFrame.PopupMenuRepoPanelPopup(Sender: TObject);
-begin
-  LastClickedLinkLabelEx := TPopupMenu(Sender).PopupComponent as TLinkLabelEx;
-  if IsAlreadyFavorite(LastClickedLinkLabelEx) then
-    mniFavorites.Caption := 'Remove from favorites'
-  else
-    mniFavorites.Caption := 'Add to favorites';
-end;
+{ TMainFrame }
 
-procedure TMainFrame.mniSQLClick(Sender: TObject);
-begin
-  ChangeLanguage(cSQL);
-end;
-
-procedure TMainFrame.PullRepoList;
+constructor TMainFrame.Create(AOwner: TComponent);
 var
-  LvJSONResponse: string;
-  LvJSONObj: TJSONObject;
-  LvRepositories: TJSONArray;
-  LvRepo: TJSONObject;
-  LvOwner: TJSONObject;
-begin
-  FStop := False;
-
-  TThread.Synchronize(TThread.Current,
-  procedure
-  begin
-    ActivityIndicator1.Left := (Self.Width div 2) - (ActivityIndicator1.Width div 2);
-    ActivityIndicator1.Top := (Self.Height div 2) - (ActivityIndicator1.Height div 2);
-    ActivityIndicator1.StartAnimation;
-    ActivityIndicator1.Visible := True;
-  end);
-
-  var LvException: string;
-  if not TGitHubHelper.CheckInternetAvailabilityAsync('https://www.github.com', LvException) then
-  begin
-    TThread.Synchronize(TThread.Current, procedure begin UpdateUI(True, LvException); end);
-    Exit;
-  end;
-
-  TTask.Run(
-  procedure
-  var
-    I: Integer;
-  begin
-    try
-      try
-        LvJSONResponse := TGitHubHelper.GetTrendingPascalRepositories(FPeriod, FLanguage);
-        try
-          LvJSONObj := TJSONObject.ParseJSONValue(LvJSONResponse) as TJSONObject;
-        except on E: Exception do
-          LvJSONObj := nil;
-        end;
-
-        try
-          if Assigned(LvJSONObj) then
-          begin
-            FRepositoryList.Clear;
-            LvRepositories := LvJSONObj.GetValue<TJSONArray>('items');
-
-            var LvRepoCount: Integer;
-            if chk_TopTen.Checked then
-              LvRepoCount := Min(10 , LvRepositories.Count - 1)
-            else
-              LvRepoCount := Min(100, LvRepositories.Count - 1);
-
-            lbl_RepoCount.Caption := '(' + LvRepoCount.ToString + ')';
-            lbl_RepoCount.Align := alRight;
-
-            for I := 0 to LvRepoCount do
-            begin
-              LvRepo := LvRepositories.Items[I] as TJSONObject;
-
-              if Assigned(LvRepo) then
-              begin
-                var LvRepoRec: TRepository;
-                LvRepoRec.RepoName := LvRepo.GetValue<string>('name');
-                LvRepoRec.RepoURL := LvRepo.GetValue<string>('html_url');
-                LvRepoRec.Description := LvRepo.GetValue<string>('description');
-                LvRepoRec.CreatedDate := LvRepo.GetValue<TDateTime>('created_at');
-                LvRepoRec.Language := LvRepo.GetValue<string>('language');
-                LvRepoRec.StarCount := LvRepo.GetValue<Integer>('stargazers_count');
-                LvRepoRec.ForkCount := LvRepo.GetValue<Integer>('forks');
-                LvRepoRec.IssuCount := LvRepo.GetValue<Integer>('open_issues');
-
-                LvOwner := LvRepo.GetValue<TJSONObject>('owner');
-                if Assigned(LvOwner) then
-                begin
-                  LvRepoRec.Author := LvOwner.GetValue<string>('login');
-                  LvRepoRec.AvatarUrl := LvOwner.GetValue<string>('avatar_url');
-                end;
-
-                FRepositoryList.Add(LvRepoRec);
-              end;
-            end;
-          end;
-        finally
-          if Assigned(LvJSONObj) then
-            LvJSONObj.Free;
-        end;
-      except on E: Exception do
-        ShowMessage('Error: ' + E.Message);
-      end;
-    finally
-      TThread.Queue(TThread.CurrentThread, procedure begin UpdateUI; end);
-    end;
-  end);
-end;
-
-function TMainFrame.GetSafePPI(const Ref: TControl): Integer;
-var
-  DC: HDC;
-  PPI: Integer;
-begin
-  {$IF CompilerVersion >= 34.0} // 10.4+
-  if Assigned(Ref) then
-    PPI := Ref.CurrentPPI
-  else
-    PPI := Screen.PixelsPerInch;
-  {$ELSE}
-  PPI := Screen.PixelsPerInch;
-  {$IFEND}
-
-  if PPI <= 0 then
-  begin
-    DC := GetDC(0);
-    try
-      PPI := GetDeviceCaps(DC, LOGPIXELSX);
-    finally
-      ReleaseDC(0, DC);
-    end;
-  end;
-
-  if PPI <= 0 then
-    PPI := 96;
-
-  FLastPPI := PPI;
-  Result := PPI;
-end;
-
-function TMainFrame.Px(const Ref: TControl; const V: Integer): Integer;
-var
-  PPI, DesignPPI: Integer;
-begin
-  if FDesignPPI = 0 then
-    FDesignPPI := 96;
-
-  if FLastPPI > 0 then
-    PPI := FLastPPI
-  else
-    PPI := GetSafePPI(Ref);
-
-  DesignPPI := FDesignPPI;
-  if DesignPPI <= 0 then
-    DesignPPI := 96;
-
-  Result := MulDiv(V, PPI, DesignPPI);
-end;
-procedure TMainFrame.UpdateUI(AIsEmpty: Boolean = False; AMsg: string = '');
-var
-  I: Integer;
   LvThemingServices: IOTAIDEThemingServices;
-  LvThemingEnabled: Boolean;
-  LvNewColor: TColor;
 begin
-  LvThemingEnabled := False;
-  ActivityIndicator1.StopAnimation;
-  ActivityIndicator1.Visible := False;
-  LvNewColor := clWindow;
+  FHoverIndex := -1;
+  FRevealed := MaxInt;
+  FStylingNotifierIndex := -1;
+  FFavorites := TDictionary<string, string>.Create;
+  FAvatars := TObjectDictionary<string, TGraphic>.Create([doOwnsValues]);
+  inherited;
 
-  if AIsEmpty then
+  if Supports(BorlandIDEServices, IOTAIDEThemingServices, LvThemingServices) then
+    FStylingNotifierIndex := LvThemingServices.AddNotifier(TStyleNotifier.Create);
+  ApplyTheme;
+
+  for var I := 0 to High(cLanguages) do
   begin
-    ClearScrollBox;
-    var LvEmptyLabel := TLabel.Create(ScrollBox);
-    LvEmptyLabel.Name := 'emptylabel';
-    LvEmptyLabel.Parent := ScrollBox;
-    LvEmptyLabel.Caption := AMsg;
-    LvEmptyLabel.Alignment := taCenter;
-    LvEmptyLabel.Font.Size := 12;
-    LvEmptyLabel.Align := alTop;
-    LvEmptyLabel.AutoSize := True;
-    LvEmptyLabel.WordWrap := True;
+    var LvItem := TMenuItem.Create(Self);
+    LvItem.Caption := cLanguages[I];
+    LvItem.Tag := I;
+    LvItem.OnClick := LanguageClick;
+    PopupMenuLanguage.Items.Add(LvItem);
+  end;
+
+  FPeriod := cPeriods[Min(TSingletonSettings.Instance.DefaultPeriodIndex, High(cPeriods))];
+  FLanguage := cLanguages[Min(TSingletonSettings.Instance.DefaultLanguageIndex, High(cLanguages))];
+  LoadFavorites;
+
+  if TSingletonSettings.Instance.StartupLoad then
+    RefreshList
+  else
+    ShowFavorites;
+end;
+
+destructor TMainFrame.Destroy;
+var
+  LvThemingServices: IOTAIDEThemingServices;
+begin
+  Destroying; // UpdateButtons checks it
+  if MainFrame = Self then
+    MainFrame := nil;
+  if (FStylingNotifierIndex <> -1) and Supports(BorlandIDEServices, IOTAIDEThemingServices, LvThemingServices) then
+    LvThemingServices.RemoveNotifier(FStylingNotifierIndex);
+  StopFetch;
+  if FClone <> 0 then
+    CloseHandle(FClone); // git itself keeps running
+  inherited;
+  FAvatars.Free;
+  FFavorites.Free;
+end;
+
+procedure TMainFrame.ApplyTheme;
+var
+  LvThemingServices: IOTAIDEThemingServices;
+begin
+  if Supports(BorlandIDEServices, IOTAIDEThemingServices, LvThemingServices) then
+  begin
+    LvThemingServices.ApplyTheme(Self);
+    if Assigned(FTitle) then
+      LvThemingServices.ApplyTheme(FTitle);
+  end;
+
+  ControlList1.Invalidate;
+end;
+
+/// Also reached by the toolbar and the status bar, they are transparent and ask their parent
+procedure TMainFrame.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+begin
+  if EraseBackground(Self, Message.DC) then
+    Message.Result := 1
+  else
+    inherited;
+end;
+
+procedure TMainFrame.SetTitle(AValue: TCaptionFrame);
+begin
+  FTitle := AValue;
+  ApplyTheme;
+  UpdateButtons;
+end;
+
+{$REGION 'Fetcher process'}
+
+function TMainFrame.ListFile: string;
+begin
+  Result := ListFileName(FPeriod, FLanguage);
+end;
+
+procedure TMainFrame.RefreshList;
+begin
+  // A reload keeps the current rows until the new ones arrive
+  FRevealNew := not FShowFavorites and (ControlList1.ItemCount > 0);
+  FShowFavorites := False;
+  FRepositories := [];
+  FListTime := 0;
+  FMessage := 'Loading...';
+  LoadList; // the previous result, until the new one arrives
+  UpdateRows;
+  if FRepositories = nil then
+    FRevealNew := True
+  else if not FRevealNew then
+    StartReveal;
+  FFetchIsList := True;
+  StartFetch(Format('list %s %s', [FPeriod, FLanguage]));
+end;
+
+procedure TMainFrame.ShowFavorites;
+var
+  LvURLs: string;
+begin
+  FShowFavorites := True;
+  FRepositories := LoadFavorites;
+  FMessage := cFavoriteIsEmpty;
+  SortRows;
+  UpdateRows;
+
+  for var LvRepository in FRepositories do
+  begin
+    var LvFile := AvatarFileName(LvRepository.AvatarUrl);
+    if (LvFile <> '') and not FileExists(LvFile) then
+      LvURLs := LvURLs + ' "' + LvRepository.AvatarUrl.Replace('"', '') + '"';
+  end;
+
+  FFetchIsList := False;
+  if LvURLs <> '' then
+    StartFetch('avatars' + LvURLs)
+  else
+    StopFetch;
+end;
+
+procedure TMainFrame.StartFetch(const AArguments: string);
+begin
+  StopFetch;
+  try
+    FFetch := TGitHubHelper.StartFetcher(AArguments);
+    FFetchStarted := GetTickCount64;
+  except
+    on E: Exception do
+      FMessage := E.Message;
+  end;
+  FLoading := FFetchIsList and (FFetch <> 0);
+  UpdateButtons;
+  UpdateStatus;
+  if FFetch = 0 then
+  begin
+    lbl_Status.Caption := FMessage;
+    ControlList1.Invalidate;
+  end;
+end;
+
+procedure TMainFrame.StopFetch;
+begin
+  if FFetch <> 0 then
+  begin
+    TerminateProcess(FFetch, 1); // safe, results are only ever renamed into place
+    CloseHandle(FFetch);
+    FFetch := 0;
+  end;
+  FLoading := False;
+  UpdateButtons;
+  UpdateStatus;
+end;
+
+procedure TMainFrame.LoadList;
+var
+  LvTime: TDateTime;
+begin
+  if not FileAge(ListFile, LvTime) or (LvTime = FListTime) then
     Exit;
+  try
+    FRepositories := LoadRepositories(ListFile);
+    FListTime := LvTime;
+    FMessage := 'No repositories found for this period.';
+    SortRows;
+    UpdateRows;
+  except
+    on E: EStreamError do; // the fetcher is replacing it, the next tick tries again
   end;
+end;
 
-  // Ascending sort by Star Count
-  FRepositoryList.Sort(TComparer<TRepository>.Construct(
-  function(const Left, Right: TRepository): Integer
+procedure TMainFrame.CheckFetch;
+var
+  LvFinished: Boolean;
+  LvExitCode: DWORD;
+begin
+  LvFinished := WaitForSingleObject(FFetch, 0) = WAIT_OBJECT_0; // before reading its results
+  if FFetchIsList then
   begin
-    Result := Left.StarCount - Right.StarCount;
-  end));
-
-  if FRepositoryList.Count > 0 then
-  begin
-    if Supports(BorlandIDEServices, IOTAIDEThemingServices, LvThemingServices) and LvThemingServices.IDEThemingEnabled then
+    var LvOldTime := FListTime;
+    LoadList;
+    if FListTime <> LvOldTime then
     begin
-      LvThemingEnabled := True;
-      LvNewColor := LvThemingServices.StyleServices.GetSystemColor(clWindow);
+      FLoading := False;
+      if FRevealNew then
+        StartReveal;
+      FRevealNew := False;
     end;
-
-    ClearScrollBox;
-    InitListChrome;
-
-    FCreationTime := True;
-    for I := 0 to Pred(FRepositoryList.Count) do
-    begin
-      if FStop then
-      begin
-        FStop := False;
-        Break;
-      end;
-
-      AddRepository(I, FRepositoryList.Items[I], LvThemingEnabled, LvNewColor);
-
-      if (I > 0) and (I mod 2 = 0) then
-      begin
-        ControlList1.Invalidate;
-        Application.ProcessMessages;
-      end;
-    end;
-    FCreationTime := False;
+    UpdateStatus;
   end;
+  ControlList1.Invalidate; // avatars arrive one by one
+
+  if LvFinished then
+  begin
+    LvExitCode := 1;
+    GetExitCodeProcess(FFetch, LvExitCode);
+    StopFetch;
+    if FFetchIsList and (LvExitCode <> 0) then
+    begin
+      if (LvExitCode = 1) and FileExists(ListFile + '.err') then
+        ShowFailure(TFile.ReadAllText(ListFile + '.err', TEncoding.UTF8))
+      else
+        ShowFailure('The fetcher stopped unexpectedly.');
+    end;
+  end
+  else if GetTickCount64 - FFetchStarted > cFetchTimeout then
+  begin
+    var LvLoading := FLoading;
+    StopFetch;
+    if LvLoading then // otherwise only some avatars are missing
+      ShowFailure('GitHub did not answer in time.');
+  end;
+end;
+
+procedure TMainFrame.ShowFailure(const AMessage: string);
+begin
+  FMessage := AMessage;
+  lbl_Status.Caption := AMessage;
+  if FRepositories <> nil then
+    lbl_Status.Caption := AMessage + ' Showing the list from ' + FormatDateTime('dd.mm.yyyy hh:nn', FListTime) + '.';
+  lbl_Status.Hint := lbl_Status.Caption;
+  ControlList1.Invalidate;
+end;
+
+procedure TMainFrame.CheckClone;
+var
+  LvExitCode: DWORD;
+begin
+  if WaitForSingleObject(FClone, 0) <> WAIT_OBJECT_0 then
+    Exit;
+  LvExitCode := 1;
+  GetExitCodeProcess(FClone, LvExitCode);
+  CloseHandle(FClone);
+  FClone := 0;
+  UpdateButtons;
+  if LvExitCode = 0 then
+    TGitHubHelper.OpenProjectInIDE(FCloneFolder);
+end;
+
+procedure TMainFrame.TimerProcessTimer(Sender: TObject);
+begin
+  if FFetch <> 0 then
+    CheckFetch;
+  if FClone <> 0 then
+    CheckClone;
+end;
+
+{$ENDREGION}
+
+{$REGION 'Toolbar'}
+
+procedure TMainFrame.UpdateButtons;
+var
+  LvColor: TActivityIndicatorColor;
+begin
+  TimerProcess.Enabled := (FFetch <> 0) or (FClone <> 0);
+  if csDestroying in ComponentState then
+    Exit; // the indicator paints itself when it stops, without a window that is an access violation
+  // Not in ApplyTheme: the constructor calls it before the frame has a parent, and with it the IDE's style
+  if ColorIsBright(ColorOf(clWindow)) then
+    LvColor := aicBlack
+  else
+    LvColor := aicWhite;
+  if Assigned(FTitle) then
+  begin
+    FTitle.ActivityIndicator1.IndicatorColor := LvColor;
+    FTitle.ActivityIndicator1.Visible := FFetch <> 0;
+    FTitle.ActivityIndicator1.Animate := FFetch <> 0;
+  end;
+  mniGitCloneOpenProject.Enabled := FClone = 0;
+
+  btnReload.Caption := IfThen(FFetch <> 0, cGlyphStop, cGlyphReload);
+  btnReload.Hint := IfThen(FFetch <> 0, 'Stop', 'Reload');
+  btnSort.Caption := IfThen(FSortAscending, cGlyphUp, cGlyphDown);
+  btnFavorite.Caption := IfThen(FShowFavorites, cGlyphHeartFilled, cGlyphHeart);
+  btnFavorite.Hint := IfThen(FShowFavorites, 'Back to the trending list', 'Show my favorite list');
+  Btn_LoadRepositories.Caption := FPeriod;
+  Btn_ChangeLanguage.Caption := FLanguage;
+end;
+
+procedure TMainFrame.UpdateStatus;
+begin
+  if FLoading then
+    lbl_Status.Caption := Format('Loading from GitHub... %d s', [(GetTickCount64 - FFetchStarted) div 1000])
+  else if FRepositories = nil then
+    lbl_Status.Caption := ''
+  else if FShowFavorites then
+    lbl_Status.Caption := Format('%d favorites', [FRowCount])
+  else
+    lbl_Status.Caption := Format('%d of %d repositories, updated %s',
+      [FRowCount, Length(FRepositories), FormatDateTime('dd.mm.yyyy hh:nn', FListTime)]);
+  lbl_Status.Hint := lbl_Status.Caption;
+end;
+
+procedure TMainFrame.btnReloadClick(Sender: TObject);
+begin
+  if FFetch <> 0 then
+  begin
+    StopFetch;
+    if FRepositories = nil then
+      FMessage := 'Stopped.';
+    ControlList1.Invalidate;
+  end
+  else if FShowFavorites then
+    ShowFavorites
+  else
+    RefreshList;
 end;
 
 procedure TMainFrame.btnFavoriteClick(Sender: TObject);
 begin
-  if not FavoriteListLoaded then
-  begin
-    try
-      LoadFavorites;
-      btnFavorite.ImageIndex := 3;
-      FavoriteListLoaded := True;
-    except on E: Exception do
-      begin
-        btnFavorite.ImageIndex := 2;
-        UpdateUI(True, E.Message);
-      end;
-    end;
-  end
+  if FShowFavorites then
+    RefreshList
   else
   begin
-    FavoriteListLoaded := False;
-    btnFavorite.ImageIndex := 2;
-    RefreshList;
+    ShowFavorites;
+    StartReveal;
   end;
 end;
 
 procedure TMainFrame.btnSettingClick(Sender: TObject);
 begin
   Frm_Settings := TFrm_Settings.Create(nil);
-  TSingletonSettings.RegisterFormClassForTheming(TFrm_Settings, Frm_Settings);
-  Frm_Settings.Position := poMainFormCenter;
-  Frm_Settings.ShowModal;
-  Frm_Settings.Free;
+  try
+    TSingletonSettings.RegisterFormClassForTheming(TFrm_Settings, Frm_Settings);
+    Frm_Settings.Position := poMainFormCenter;
+    Frm_Settings.ShowModal;
+  finally
+    FreeAndNil(Frm_Settings);
+  end;
 end;
 
-procedure TMainFrame.btnStopClick(Sender: TObject);
+procedure TMainFrame.DropDownClick(Sender: TObject);
 begin
-  FStop := True;
+  var LvButton := TButton(Sender);
+  var LvPoint := LvButton.ClientToScreen(Point(0, LvButton.Height));
+  LvButton.DropDownMenu.Popup(LvPoint.X, LvPoint.Y);
 end;
 
-procedure TMainFrame.mniCClick(Sender: TObject);
+procedure TMainFrame.PeriodClick(Sender: TObject);
 begin
-  ChangeLanguage(cC);
-end;
-
-procedure TMainFrame.ChangeLanguage(const ALang: string);
-begin
-  Btn_ChangeLanguage.Caption := ALang;
-  FLanguage := ALang.ToLower;
+  FPeriod := cPeriods[TMenuItem(Sender).Tag];
+  ControlList1.ItemCount := 0; // back to the top
   RefreshList;
 end;
 
-procedure TMainFrame.ChangePeriod(const AListType: string);
+procedure TMainFrame.LanguageClick(Sender: TObject);
 begin
-  Btn_LoadRepositories.Caption := AListType;
-  FPeriod := AListType.ToLower;
+  FLanguage := cLanguages[TMenuItem(Sender).Tag];
+  ControlList1.ItemCount := 0; // back to the top
   RefreshList;
 end;
 
-procedure TMainFrame.ChangeScale(M, D: Integer; isDpiChange: Boolean);
-var
-  I: Integer;
+procedure TMainFrame.btnSortClick(Sender: TObject);
 begin
-  inherited;
-  // Re-layout each item on DPI changes too
-  for I := 0 to ControlList1.ControlCount - 1 do
-    if ControlList1.Controls[I] is TPanel then
-      LayoutRepositoryPanel(TPanel(ControlList1.Controls[I]));
+  FSortAscending := not FSortAscending;
+  UpdateButtons;
+  SortRows;
+  UpdateRows;
+  StartReveal;
 end;
 
 procedure TMainFrame.chk_TopTenClick(Sender: TObject);
 begin
-  RefreshList;
+  SortRows;
+  UpdateRows;
 end;
 
-procedure TMainFrame.ClearScrollBox;
+{$ENDREGION}
+
+{$REGION 'Rows'}
+
+function TMainFrame.Px(AValue: Integer): Integer;
+begin
+  Result := MulDiv(AValue, ControlList1.CurrentPPI, 96);
+end;
+
+function TMainFrame.ColorOf(ASystemColor: TColor): TColor;
+begin
+  Result := StyleServices(ControlList1).GetSystemColor(ASystemColor);
+  Result := ColorToRGB(Result);
+end;
+
+procedure TMainFrame.SetFont(ACanvas: TCanvas; AFont: TRowFont);
+const
+  cNames: array[TRowFont] of string = (cFontNameTitle, cFontName, cFontName, cFontNameSymbol, cFontNameSymbol);
+  cHeights: array[TRowFont] of Integer = (17, 15, 13, 14, 20);
+begin
+  ACanvas.Font.Name := cNames[AFont];
+  ACanvas.Font.Height := -Px(cHeights[AFont]);
+  ACanvas.Font.Style := [];
+end;
+
+function TMainFrame.TitleOf(const ARepository: TRepository): string;
+begin
+  Result := ARepository.Author + ' / ' + ARepository.RepoName;
+end;
+
+function TMainFrame.DescriptionOf(const ARepository: TRepository): string;
+begin
+  Result := IfThen(ARepository.Description = '', cNoDescription, ARepository.Description);
+end;
+
+function TMainFrame.DescriptionHeight(ACanvas: TCanvas; const AText: string; AWidth: Integer): Integer;
 var
-  I: Integer;
+  LvRect: TRect;
 begin
-  for I := Pred(Self.ComponentCount) downto 0 do
-  begin
-    if (Self.Components[I] is TPanel) and (TPanel(Self.Components[I]).Name <> 'pnlBottom') and (TPanel(Self.Components[I]).Name <> 'pnlTop') then
-      Self.Components[I].Free;
-  end;
-
-  for I := Pred(ScrollBox.ComponentCount) downto 0 do
-  begin
-    if (ScrollBox.Components[I] is TLabel) and (TLabel(ScrollBox.Components[I]).Name = 'emptylabel') then
-      ScrollBox.Components[I].Free;
-  end;
-
-  ControlList1.Height := 0;
-  ScrollBox.Invalidate;
+  SetFont(ACanvas, rfText);
+  LvRect := Rect(0, 0, Max(AWidth, 1), 0);
+  DrawText(ACanvas.Handle, AText, -1, LvRect, DT_CALCRECT or DT_WORDBREAK or DT_NOPREFIX);
+  Result := LvRect.Height;
 end;
 
-constructor TMainFrame.Create(AOwner: TComponent);
+function TMainFrame.TextLeft: Integer;
 begin
-  inherited;
-  LastClickedLinkLabelEx := nil;
-  FStyleNotifier := TStyleNotifier.Create;
-  FStylingNotifierIndex := (BorlandIDEServices as IOTAIDEThemingServices).AddNotifier(FStyleNotifier);
-  (BorlandIDEServices as IOTAIDEThemingServices).ApplyTheme(Self);
-
-  if not ColorIsBright((BorlandIDEServices as IOTAIDEThemingServices).StyleServices.GetSystemColor(clBtnFace)) then
-    ActivityIndicator1.IndicatorColor := aicWhite
-  else
-    ActivityIndicator1.IndicatorColor := aicBlack;
-
-  FPeriod := cDaily;
-  FLanguage := cPascal;
-  FRepositoryList := TList<TRepository>.Create;
-
-  var LvPeriod, LvLang: string;
-  case TSingletonSettings.Instance.DefaultPeriodIndex of
-    0: LvPeriod := cDaily;
-    1: LvPeriod := cWeekly;
-    2: LvPeriod := cMonthly;
-    3: LvPeriod := cYearly;
-  end;
-  case TSingletonSettings.Instance.DefaultLanguageIndex of
-    0: LvLang := cPascal;
-    1: LvLang := cC;
-    2: LvLang := cSQL;
-  end;
-
-  Btn_LoadRepositories.Caption := LvPeriod;
-  FPeriod := LvPeriod.ToLower;
-
-  Btn_ChangeLanguage.Caption := LvLang;
-  FLanguage := LvLang.ToLower;
-
-  if TSingletonSettings.Instance.StartupLoad then
-    RefreshList
-  else
-    LoadFavorites;
+  Result := Px(cPadding + cAvatarSize + cPadding);
 end;
 
-destructor TMainFrame.Destroy;
+function TMainFrame.TextWidth: Integer;
 begin
-  TSingletonSettings.Instance.Free;
-  FRepositoryList.Free;
-  if FStylingNotifierIndex <> -1 then
-    (BorlandIDEServices as IOTAIDEThemingServices).RemoveNotifier(FStylingNotifierIndex);
-  inherited;
+  Result := FRowWidth - Px(cPadding + cFavoriteSize + cGap) - TextLeft;
 end;
 
-function TMainFrame.Dpi(const V: Integer): Integer;
+procedure TMainFrame.SortRows;
 var
-  LCurrentPPI: Integer;
+  LvCount: Integer;
 begin
-  // Prefer control's PPI if available (Delphi 10.4+)
-  {$IF CompilerVersion >= 34.0} // 10.4+
-  LCurrentPPI := CurrentPPI;
-  {$ELSE}
-  LCurrentPPI := Screen.PixelsPerInch;
-  {$IFEND}
-  if FDesignPPI = 0 then
-    FDesignPPI := 96;
-  Result := MulDiv(V, LCurrentPPI, FDesignPPI);
-end;
-
-procedure TMainFrame.ImgClick(Sender: TObject);
-begin
-  if FRepositoryList.Count > 0 then
-  begin
-    var Url: string;
-    Url := FRepositoryList.Items[TImage(Sender).Tag].AvatarUrl;
-    ShellExecute(0, 'open', PChar(Url), nil, nil, SW_SHOWNORMAL);
-  end;
-end;
-
-function TMainFrame.IsAlreadyFavorite(ALinkLabel: TLinkLabelEx): Boolean;
-var
-  LvRegistry: TRegistry;
-begin
-  LvRegistry := TRegistry.Create;
-  try
-    LvRegistry.RootKey := HKEY_CURRENT_USER;
-    Result := LvRegistry.KeyExists(cBaseKey + '\' + ALinkLabel.RegistryKeyName);
-    LvRegistry.CloseKey;
-  finally
-    LvRegistry.Free;
-  end;
-end;
-
-procedure TMainFrame.LayoutRepositoryPanel(const APanel: TPanel);
-
-  function FindCtrl(const AName: string): TControl;
-  begin
-    Result := APanel.FindChildControl(AName);
-  end;
-
-  function FindCtrlByPrefix(const APrefix: string): TControl;
-  var
-    I: Integer;
-  begin
-    Result := nil;
-    for I := 0 to APanel.ControlCount - 1 do
-      if (APanel.Controls[I].Name <> '') and
-         SameText(Copy(APanel.Controls[I].Name, 1, Length(APrefix)), APrefix) then
-        Exit(APanel.Controls[I]);
-  end;
-
-  function PanelIndexSuffix: string;
-  var
-    PrefLen: Integer;
-    Nm: string;
-  begin
-    Result := '';
-    Nm := APanel.Name;
-    PrefLen := Length(cPanelPrefix);
-    if (Nm <> '') and SameText(Copy(Nm, 1, PrefLen), cPanelPrefix) then
-      Result := Copy(Nm, PrefLen + 1, MaxInt);
-  end;
-
-  function WrappedTextHeight(ALabel: TLabel; AWidth: Integer): Integer;
-  var
-    R: TRect;
-  begin
-    if AWidth < 1 then
-      AWidth := 1;
-    R := Rect(0, 0, AWidth, 0);
-    ALabel.Canvas.Font.Assign(ALabel.Font);
-    Winapi.Windows.DrawText(ALabel.Canvas.Handle, PChar(ALabel.Caption), -1, R, DT_CALCRECT or DT_WORDBREAK);
-    Result := R.Bottom - R.Top;
-    if Result < Px(APanel, 12) then
-      Result := Px(APanel, 12);
-  end;
-
-var
-  IdxStr: string;
-  Margin, Gap, RightMargin: Integer;
-  RepoLink: TLinkLabelEx;
-  Desc: TLabel;
-  Avatar, Fav, StarImg, ForkImg, IssueImg: TImage;
-  StarLbl, ForkLbl, IssueLbl: TLabel;
-  StatsTop, AvailWidth: Integer;
-begin
-  if APanel = nil then Exit;
-
-  // Scaled paddings
-  Margin      := Px(APanel, 7);
-  Gap         := Px(APanel, 6);
-  RightMargin := Px(APanel, 5);
-
-  // Use the panel's own name suffix to build child names (then fall back by prefix)
-  IdxStr := PanelIndexSuffix;
-
-  RepoLink := FindCtrl(cLinkLablePrefix + IdxStr) as TLinkLabelEx;
-  if RepoLink = nil then RepoLink := FindCtrlByPrefix(cLinkLablePrefix) as TLinkLabelEx;
-
-  Desc := FindCtrl(cDescriptionLabelPrefix + IdxStr) as TLabel;
-  if Desc = nil then Desc := FindCtrlByPrefix(cDescriptionLabelPrefix) as TLabel;
-
-  Avatar := FindCtrl(cAvatarPrefix + IdxStr) as TImage;
-  if Avatar = nil then Avatar := FindCtrlByPrefix(cAvatarPrefix) as TImage;
-
-  Fav := FindCtrl(cFavoritePrefix + IdxStr) as TImage;
-  if Fav = nil then Fav := FindCtrlByPrefix(cFavoritePrefix) as TImage;
-
-  StarImg := FindCtrl(cStarsPrefix + IdxStr) as TImage;
-  if StarImg = nil then StarImg := FindCtrlByPrefix(cStarsPrefix) as TImage;
-
-  StarLbl := FindCtrl(cStarCountPrefix + IdxStr) as TLabel;
-  if StarLbl = nil then StarLbl := FindCtrlByPrefix(cStarCountPrefix) as TLabel;
-
-  ForkImg := FindCtrl(cForkPrefix + IdxStr) as TImage;
-  if ForkImg = nil then ForkImg := FindCtrlByPrefix(cForkPrefix) as TImage;
-
-  ForkLbl := FindCtrl(cForkCountPrefix + IdxStr) as TLabel;
-  if ForkLbl = nil then ForkLbl := FindCtrlByPrefix(cForkCountPrefix) as TLabel;
-
-  IssueImg := FindCtrl(cIssuePrefix + IdxStr) as TImage;
-  if IssueImg = nil then IssueImg := FindCtrlByPrefix(cIssuePrefix) as TImage;
-
-  IssueLbl := FindCtrl(cIssueCountPrefix + IdxStr) as TLabel;
-  if IssueLbl = nil then IssueLbl := FindCtrlByPrefix(cIssueCountPrefix) as TLabel;
-
-  // If these are missing, nothing to layout (can happen during very early resizes)
-  if (RepoLink = nil) or (Desc = nil) or (Avatar = nil) then
+  TArray.Sort<TRepository>(FRepositories, TComparer<TRepository>.Construct(
+    function(const ALeft, ARight: TRepository): Integer
+    begin
+      Result := ARight.StarCount - ALeft.StarCount;
+      if Result = 0 then
+        Result := CompareText(ALeft.RepoURL, ARight.RepoURL);
+    end));
+  if not FSortAscending then
     Exit;
 
-  // Defensive: ensure key visuals have sane sizes in case they were created pre-PPI
-  if Avatar.Width  = 0 then Avatar.Width  := Px(APanel, 35);
-  if Avatar.Height = 0 then Avatar.Height := Px(APanel, 35);
-
-  if StarImg <> nil then
+  // The top 10 stay the ones with the most stars, only their order changes
+  LvCount := Length(FRepositories);
+  if chk_TopTen.Checked and not FShowFavorites then
+    LvCount := Min(LvCount, cTopCount);
+  for var I := 0 to LvCount div 2 - 1 do
   begin
-    if StarImg.Width  = 0 then StarImg.Width  := Px(APanel, 16);
-    if StarImg.Height = 0 then StarImg.Height := Px(APanel, 16);
-  end;
-
-  if ForkImg <> nil then
-  begin
-    if ForkImg.Width  = 0 then ForkImg.Width  := Px(APanel, 17);
-    if ForkImg.Height = 0 then ForkImg.Height := Px(APanel, 16);
-  end;
-
-  if IssueImg <> nil then
-  begin
-    if IssueImg.Width  = 0 then IssueImg.Width  := Px(APanel, 17);
-    if IssueImg.Height = 0 then IssueImg.Height := Px(APanel, 16);
-  end;
-
-  if Fav <> nil then
-  begin
-    if Fav.Width  = 0 then Fav.Width  := Px(APanel, 12);
-    if Fav.Height = 0 then Fav.Height := Px(APanel, 12);
-  end;
-
-  // 1) Avatar: top-right
-  Avatar.SetBounds(
-    APanel.ClientWidth - Avatar.Width - RightMargin,
-    Px(APanel, 3),
-    Avatar.Width,
-    Avatar.Height
-  );
-
-  // 2) Repo link: span left → avatar - gap
-  RepoLink.Anchors := [akLeft, akTop, akRight];
-  AvailWidth := Avatar.Left - Gap - RepoLink.Left;
-  if AvailWidth < 0 then AvailWidth := 0;
-  RepoLink.Width := AvailWidth;
-
-  // 3) Description: fixed width to avatar; compute wrapped height explicitly
-  Desc.Anchors  := [akLeft, akTop, akRight];
-  Desc.AutoSize := False;
-  Desc.WordWrap := True;
-  AvailWidth := Avatar.Left - Gap - Desc.Left;
-  if AvailWidth < Px(APanel, 20) then
-    AvailWidth := Px(APanel, 20);
-  Desc.Width  := AvailWidth;
-  Desc.Height := WrappedTextHeight(Desc, AvailWidth);
-
-  // 4) Stats row under description
-  StatsTop := Desc.Top + Desc.Height + Gap;
-
-  if (StarImg <> nil) and (StarLbl <> nil) then
-  begin
-    StarImg.SetBounds(Margin, StatsTop, Px(APanel, 16), Px(APanel, 16));
-    StarLbl.Top  := StarImg.Top + (StarImg.Height - StarLbl.Height) div 2;
-    StarLbl.Left := StarImg.Left + StarImg.Width + Px(APanel, 4);
-  end;
-
-  if (ForkImg <> nil) and (ForkLbl <> nil) then
-  begin
-    ForkImg.Left  := StarLbl.Left + StarLbl.Width + Px(APanel, 12);
-    ForkImg.Top   := StatsTop;
-    ForkImg.Width := Px(APanel, 17);
-    ForkImg.Height:= Px(APanel, 16);
-
-    ForkLbl.Top   := ForkImg.Top + (ForkImg.Height - ForkLbl.Height) div 2;
-    ForkLbl.Left  := ForkImg.Left + ForkImg.Width + Px(APanel, 4);
-  end;
-
-  if (IssueImg <> nil) and (IssueLbl <> nil) then
-  begin
-    IssueImg.Left  := ForkLbl.Left + ForkLbl.Width + Px(APanel, 12);
-    IssueImg.Top   := StatsTop;
-    IssueImg.Width := Px(APanel, 17);
-    IssueImg.Height:= Px(APanel, 16);
-
-    IssueLbl.Top   := IssueImg.Top + (IssueImg.Height - IssueLbl.Height) div 2;
-    IssueLbl.Left  := IssueImg.Left + IssueImg.Width + Px(APanel, 4);
-  end;
-
-  // 5) Favorite: right-aligned on stats row
-  if Fav <> nil then
-  begin
-    Fav.Anchors := [akTop, akRight];
-    Fav.Left    := APanel.ClientWidth - Fav.Width - RightMargin;
-    Fav.Top     := StatsTop + (Px(APanel, 16) - Fav.Height) div 2;
-  end;
-
-  // 6) Panel height fits tallest content + bottom margin
-  var BottomY := StatsTop + Px(APanel, 16);
-  if (Avatar.Top + Avatar.Height) > BottomY then
-    BottomY := Avatar.Top + Avatar.Height;
-
-  Inc(BottomY, Margin);
-
-  if BottomY <> APanel.Height then
-    APanel.Height := BottomY;
-
-  //ControlList1.Width := ControlList1.Width - 1;
-end;
-
-procedure TMainFrame.LinkLabel_RepositoryLinkClick(Sender: TObject);
-begin
-  if FRepositoryList.Count > 0 then
-  begin
-    var Url: string;
-    Url := TLinkLabelEx(Sender).CloneURL;
-    ShellExecute(0, 'open', PChar(Url), nil, nil, SW_SHOWNORMAL);
-
-    TLinkLabelEx(Sender).Visited := True;
-    TLinkLabelEx(Sender).Font.Color := TLinkLabelEx(Sender).VisitedColor;
+    var LvRepository := FRepositories[I];
+    FRepositories[I] := FRepositories[LvCount - 1 - I];
+    FRepositories[LvCount - 1 - I] := LvRepository;
   end;
 end;
 
-procedure TMainFrame.mniWeeklyClick(Sender: TObject);
+/// Lets the rows appear one by one from the top
+procedure TMainFrame.StartReveal;
 begin
-  ChangePeriod(cWeekly);
+  ControlList1.ItemCount := 0; // back to the top
+  FRevealed := 1;
+  ControlList1.ItemCount := Min(FRowCount, FRevealed);
+  TimerReveal.Enabled := True;
 end;
 
-procedure TMainFrame.mniYearlyClick(Sender: TObject);
+procedure TMainFrame.TimerRevealTimer(Sender: TObject);
 begin
-  ChangePeriod(cYearly);
+  Inc(FRevealed);
+  // The rows below the visible part need no animation
+  if (FRevealed >= FRowCount) or (FRevealed * ControlList1.ItemHeight > ControlList1.Height) then
+  begin
+    FRevealed := MaxInt;
+    TimerReveal.Enabled := False;
+  end;
+  ControlList1.ItemCount := Min(FRowCount, FRevealed);
 end;
 
-procedure TMainFrame.mniMonthlyClick(Sender: TObject);
+/// The only place that decides the row height. It depends on the final width and the DPI,
+/// so it runs again whenever one of them changes.
+procedure TMainFrame.UpdateRows;
+var
+  LvBitmap: TBitmap;
+  LvCount, LvLong, LvLineHeight, LvHeight: Integer;
 begin
-  ChangePeriod(cMonthly);
+  LvCount := Length(FRepositories);
+  if chk_TopTen.Checked and not FShowFavorites then
+    LvCount := Min(LvCount, cTopCount);
+  FRowCount := LvCount;
+
+  // Always without the scroll bar, so that its appearance does not change the text
+  FRowWidth := ControlList1.Width - GetSystemMetrics(SM_CXVSCROLL);
+  LvBitmap := TBitmap.Create;
+  try
+    LvLineHeight := DescriptionHeight(LvBitmap.Canvas, 'Wg', MaxInt);
+    LvLong := 0;
+    for var I := 0 to LvCount - 1 do
+      if DescriptionHeight(LvBitmap.Canvas, DescriptionOf(FRepositories[I]), TextWidth) > LvLineHeight then
+        Inc(LvLong);
+    // All rows have the same height, so a few long descriptions must not leave gaps in all the others
+    FDescriptionLines := IfThen((LvLong > 0) and (LvLong * 2 >= LvCount), cMaxDescriptionLines, 1);
+
+    LvHeight := Px(cPadding) * 2 + Px(cGap) * 2 + FDescriptionLines * LvLineHeight;
+    SetFont(LvBitmap.Canvas, rfTitle);
+    Inc(LvHeight, LvBitmap.Canvas.TextHeight('Wg'));
+    SetFont(LvBitmap.Canvas, rfInfo);
+    Inc(LvHeight, LvBitmap.Canvas.TextHeight('Wg'));
+  finally
+    LvBitmap.Free;
+  end;
+
+  ControlList1.ItemHeight := LvHeight;
+  ControlList1.ItemCount := Min(FRowCount, FRevealed);
+  ControlList1.Invalidate;
+  UpdateStatus;
 end;
 
-procedure TMainFrame.mniPascalClick(Sender: TObject);
+/// A narrow panel gets a second row for the check box and the icons
+procedure TMainFrame.UpdateToolbar;
+var
+  LvExtra: Integer;
 begin
-  ChangeLanguage(cPascal);
+  LvExtra := IfThen(Width < Px(cToolbarWidth), Px(cToolbarHeight), 0);
+  pnlTop.Height := Px(cToolbarHeight) + LvExtra;
+  Btn_LoadRepositories.Margins.Bottom := Px(cToolbarMargin) + LvExtra;
+  Btn_ChangeLanguage.Margins.Bottom := Px(cToolbarMargin) + LvExtra;
+  for var LvButton in [btnSort, btnReload, btnFavorite, btnSetting] do
+    LvButton.Margins.Top := Px(cToolbarMargin) + LvExtra;
+  chk_TopTen.Top := Px(cToolbarMargin) + LvExtra;
+  chk_TopTen.Left := Px(cPadding);
+  if LvExtra = 0 then
+    chk_TopTen.Left := Btn_ChangeLanguage.Left + Btn_ChangeLanguage.Width + Px(cPadding);
 end;
 
-procedure TMainFrame.mniDailyClick(Sender: TObject);
+procedure TMainFrame.Resize;
 begin
-  ChangePeriod(cDaily)
+  inherited;
+  if Assigned(ControlList1) and not (csLoading in ComponentState) then
+  begin
+    UpdateToolbar;
+    UpdateRows;
+  end;
+end;
+
+procedure TMainFrame.ChangeScale(M, D: Integer; isDpiChange: Boolean);
+begin
+  inherited;
+  if Assigned(ControlList1) and not (csLoading in ComponentState) then
+  begin
+    UpdateToolbar;
+    UpdateRows;
+  end;
+end;
+
+/// Relative to the row
+function TMainFrame.PartRect(ACanvas: TCanvas; AIndex: Integer; APart: TRowPart): TRect;
+begin
+  Result := TRect.Empty;
+  case APart of
+    rpAvatar:
+      Result := Bounds(Px(cPadding), Px(cPadding), Px(cAvatarSize), Px(cAvatarSize));
+    rpFavorite:
+      Result := Bounds(FRowWidth - Px(cPadding + cFavoriteSize), Px(cPadding - cGap), Px(cFavoriteSize), Px(cFavoriteSize));
+    rpTitle:
+      begin
+        SetFont(ACanvas, rfTitle);
+        var LvTitle := TitleOf(FRepositories[AIndex]);
+        ACanvas.TextRect(Result, LvTitle, [tfCalcRect, tfSingleLine, tfNoPrefix]);
+        Result := Bounds(TextLeft, Px(cPadding), Min(Result.Width, TextWidth), Result.Height);
+      end;
+  end;
+end;
+
+/// X and Y are relative to the list
+function TMainFrame.PartAt(AIndex, X, Y: Integer): TRowPart;
+begin
+  if (AIndex >= 0) and (AIndex < Length(FRepositories)) then
+  begin
+    var LvRow := ControlList1.GetItemRect(AIndex);
+    for Result := rpTitle to High(TRowPart) do
+      if PartRect(ControlList1.Canvas, AIndex, Result).Contains(Point(X - LvRow.Left, Y - LvRow.Top)) then
+        Exit;
+  end;
+  Result := rpNone;
+end;
+
+procedure TMainFrame.DrawAvatar(ACanvas: TCanvas; const ARect: TRect; const ARepository: TRepository);
+var
+  LvFile, LvInitial: string;
+  LvImage: TGraphic;
+  LvRect: TRect;
+begin
+  LvFile := AvatarFileName(ARepository.AvatarUrl);
+  if not FAvatars.TryGetValue(LvFile, LvImage) and FileExists(LvFile) then
+  begin
+    LvImage := TWICImage.Create;
+    try
+      LvImage.LoadFromFile(LvFile);
+    except
+      FreeAndNil(LvImage); // damaged file: remember that and show the initial
+    end;
+    FAvatars.Add(LvFile, LvImage);
+  end;
+
+  if Assigned(LvImage) then
+  begin
+    ACanvas.StretchDraw(ARect, LvImage);
+    Exit;
+  end;
+
+  ACanvas.Pen.Style := psClear;
+  ACanvas.Brush.Color := ColorBlendRGB(ColorOf(clWindow), ColorOf(clHighlight), 0.6);
+  ACanvas.Ellipse(ARect);
+  ACanvas.Pen.Style := psSolid;
+  ACanvas.Brush.Style := bsClear;
+  SetFont(ACanvas, rfTitle);
+  ACanvas.Font.Color := ColorOf(clWindowText);
+  LvInitial := UpperCase(Copy(ARepository.Author, 1, 1));
+  LvRect := ARect;
+  ACanvas.TextRect(LvRect, LvInitial, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+end;
+
+procedure TMainFrame.ControlList1AfterDrawItem(AIndex: Integer; ACanvas: TCanvas; ARect: TRect;
+  AState: TOwnerDrawState);
+var
+  LvRepository: TRepository;
+  LvBack, LvText, LvMuted, LvStar, LvHeart: TColor;
+  LvRect: TRect;
+  LvValue: string;
+
+  procedure DrawInfo(const ASymbol: string; AColor: TColor; const AText: string);
+  begin
+    var LvPart := LvRect;
+    var LvSymbol := ASymbol;
+    if ASymbol <> '' then
+    begin
+      SetFont(ACanvas, rfSymbol);
+      ACanvas.Font.Color := AColor;
+      ACanvas.TextRect(LvPart, LvSymbol, [tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+      Inc(LvPart.Left, ACanvas.TextWidth(ASymbol) + Px(cGap));
+    end;
+    var LvCaption := AText;
+    SetFont(ACanvas, rfInfo);
+    ACanvas.Font.Color := LvMuted;
+    ACanvas.TextRect(LvPart, LvCaption, [tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
+    LvRect.Left := LvPart.Left + ACanvas.TextWidth(AText) + Px(cPadding) + Px(cGap);
+  end;
+
+begin
+  if AIndex >= Length(FRepositories) then
+    Exit;
+
+  LvRepository := FRepositories[AIndex];
+  LvBack := ColorOf(clWindow);
+  LvText := ColorOf(clWindowText);
+  LvMuted := ColorBlendRGB(LvText, LvBack, 0.35);
+  if ColorIsBright(LvBack) then
+  begin
+    LvStar := RGB($9A, $67, $00);
+    LvHeart := RGB($CF, $22, $2E);
+  end
+  else
+  begin
+    LvStar := RGB($E3, $B3, $41);
+    LvHeart := RGB($F8, $51, $49);
+  end;
+
+  DrawAvatar(ACanvas, PartRect(ACanvas, AIndex, rpAvatar), LvRepository);
+  ACanvas.Brush.Style := bsClear;
+
+  // Favorite: always visible when set, otherwise only on the row under the mouse
+  if FFavorites.ContainsKey(LvRepository.RepoURL) or (AIndex = FHoverIndex) then
+  begin
+    LvValue := IfThen(FFavorites.ContainsKey(LvRepository.RepoURL), #$2665, #$2661);
+    LvRect := PartRect(ACanvas, AIndex, rpFavorite);
+    SetFont(ACanvas, rfFavorite);
+    ACanvas.Font.Color := LvHeart;
+    ACanvas.TextRect(LvRect, LvValue, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+  end;
+
+  LvRect := PartRect(ACanvas, AIndex, rpTitle);
+  ACanvas.Font.Color := LvText;
+  if (AIndex = FHoverIndex) and (FHoverPart = rpTitle) then
+    ACanvas.Font.Style := [fsUnderline];
+  LvValue := TitleOf(LvRepository);
+  ACanvas.TextRect(LvRect, LvValue, [tfSingleLine, tfEndEllipsis, tfNoPrefix]);
+
+  LvValue := DescriptionOf(LvRepository);
+  SetFont(ACanvas, rfText);
+  ACanvas.Font.Color := LvMuted;
+  LvRect := Bounds(TextLeft, LvRect.Bottom + Px(cGap), TextWidth, DescriptionHeight(ACanvas, LvValue, TextWidth));
+  LvRect.Height := Min(LvRect.Height, FDescriptionLines * ACanvas.TextHeight('Wg'));
+  // DT_EDITCONTROL drops a partly visible last line, DT_END_ELLIPSIS marks the cut
+  DrawText(ACanvas.Handle, LvValue, -1, LvRect, DT_WORDBREAK or DT_NOPREFIX or DT_END_ELLIPSIS or DT_EDITCONTROL);
+
+  SetFont(ACanvas, rfInfo);
+  LvRect := Bounds(LvRect.Left, LvRect.Bottom + Px(cGap), LvRect.Width, ACanvas.TextHeight('Wg'));
+  DrawInfo(#$2605, LvStar, FormatFloat('#,##0', LvRepository.StarCount));
+  DrawInfo(#$2442, LvMuted, FormatFloat('#,##0', LvRepository.ForkCount));
+  DrawInfo(#$2299, LvMuted, FormatFloat('#,##0', LvRepository.IssuCount));
+  if (FShowFavorites or (FLanguage = cAny)) and (LvRepository.Language <> '') then
+    DrawInfo('', LvMuted, LvRepository.Language);
+  DrawInfo('', LvMuted, 'Created ' + FormatDateTime('dd.mm.yyyy', LvRepository.CreatedDate));
+
+  ACanvas.Pen.Color := ColorBlendRGB(LvBack, LvText, 0.12);
+  ACanvas.MoveTo(TextLeft, ARect.Bottom - 1);
+  ACanvas.LineTo(FRowWidth - Px(cPadding), ARect.Bottom - 1);
+end;
+
+procedure TMainFrame.ControlList1BeforeDrawItems(ACanvas: TCanvas; ARect: TRect);
+begin
+  PaintBackground(ACanvas, ControlList1, ARect);
+end;
+
+procedure TMainFrame.ControlList1AfterDrawItems(ACanvas: TCanvas; ARect: TRect);
+begin
+  if ControlList1.ItemCount > 0 then
+    Exit;
+  SetFont(ACanvas, rfText);
+  ACanvas.Font.Color := ColorOf(clWindowText);
+  ACanvas.Brush.Style := bsClear;
+  ARect.Inflate(-Px(cPadding), -Px(cPadding) * 2);
+  DrawText(ACanvas.Handle, FMessage, -1, ARect, DT_CENTER or DT_WORDBREAK or DT_NOPREFIX);
+end;
+
+procedure TMainFrame.ControlList1GetItemHint(const AIndex: Integer; var AHint: string);
+begin
+  // Only when the row could not show all of it
+  if AIndex >= Length(FRepositories) then
+    Exit;
+  var LvText := DescriptionOf(FRepositories[AIndex]);
+  if DescriptionHeight(ControlList1.Canvas, LvText, TextWidth) >
+    FDescriptionLines * DescriptionHeight(ControlList1.Canvas, 'Wg', MaxInt) then
+    AHint := LvText;
+end;
+
+procedure TMainFrame.SetHover(AIndex: Integer; APart: TRowPart);
+begin
+  if (AIndex = FHoverIndex) and (APart = FHoverPart) then
+    Exit;
+  FHoverIndex := AIndex;
+  FHoverPart := APart;
+  if APart = rpNone then
+    ControlList1.Cursor := crDefault
+  else
+    ControlList1.Cursor := crHandPoint;
+  ControlList1.Invalidate;
+end;
+
+procedure TMainFrame.ControlList1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+var
+  LvRow: TRect;
+begin
+  var LvIndex := ControlList1.ItemAtPos(X, Y, LvRow);
+  SetHover(LvIndex, PartAt(LvIndex, X, Y));
+end;
+
+procedure TMainFrame.ControlList1MouseLeave(Sender: TObject);
+begin
+  SetHover(-1, rpNone);
+end;
+
+procedure TMainFrame.ControlList1MouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  LvRow: TRect;
+begin
+  var LvIndex := ControlList1.ItemAtPos(X, Y, LvRow);
+  if Button = mbLeft then
+    case PartAt(LvIndex, X, Y) of
+      rpTitle: OpenRepository(FRepositories[LvIndex]);
+      rpAvatar: OpenURL(cGitHubURL + '/' + FRepositories[LvIndex].Author);
+      rpFavorite: ToggleFavorite(FRepositories[LvIndex]);
+    end;
+end;
+
+procedure TMainFrame.ControlList1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (ControlList1.ItemIndex >= 0) then
+    OpenRepository(FRepositories[ControlList1.ItemIndex]);
+end;
+
+procedure TMainFrame.ControlList1ContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+var
+  LvRow: TRect;
+begin
+  if MousePos <> Point(-1, -1) then // otherwise it was the keyboard
+    ControlList1.ItemIndex := ControlList1.ItemAtPos(MousePos.X, MousePos.Y, LvRow);
+  Handled := ControlList1.ItemIndex < 0;
+  if not Handled then
+  begin
+    FMenuRepository := FRepositories[ControlList1.ItemIndex];
+    mniFavorites.Caption := IfThen(FFavorites.ContainsKey(FMenuRepository.RepoURL),
+      'Remove from favorites', 'Add to favorites');
+  end;
+end;
+
+{$ENDREGION}
+
+{$REGION 'Repository actions'}
+
+procedure TMainFrame.OpenURL(const AURL: string);
+begin
+  ShellExecute(0, 'open', PChar(AURL), nil, nil, SW_SHOWNORMAL);
+end;
+
+procedure TMainFrame.OpenRepository(const ARepository: TRepository);
+begin
+  OpenURL(ARepository.RepoURL);
+end;
+
+procedure TMainFrame.mniOpenClick(Sender: TObject);
+begin
+  OpenRepository(FMenuRepository);
 end;
 
 procedure TMainFrame.mniFavoritesClick(Sender: TObject);
 begin
-  if IsAlreadyFavorite(LastClickedLinkLabelEx) then
-    RemoveFromFavorites(LastClickedLinkLabelEx.ListIndex)
-  else
-    SaveToFavorites(LastClickedLinkLabelEx.ListIndex);
+  ToggleFavorite(FMenuRepository);
 end;
 
 procedure TMainFrame.mniGitCloneClick(Sender: TObject);
 begin
-  TGitHubHelper.CloneGitHubRepo(LastClickedLinkLabelEx.CloneURL, LastClickedLinkLabelEx.RegistryKeyName);
+  Clone(False);
 end;
 
 procedure TMainFrame.mniGitCloneOpenProjectClick(Sender: TObject);
 begin
-  TGitHubHelper.CloneGitHubRepoAndOpen(LastClickedLinkLabelEx.CloneURL, LastClickedLinkLabelEx.RegistryKeyName);
+  Clone(True);
 end;
 
-procedure TMainFrame.RefreshList;
+procedure TMainFrame.Clone(AOpenProject: Boolean);
+var
+  LvFolder: string;
+  LvProcess: THandle;
 begin
-  TTask.Run(procedure begin PullRepoList; end);
+  LvProcess := TGitHubHelper.StartGitClone(FMenuRepository.RepoURL + '.git', FMenuRepository.RepoName, LvFolder);
+  if LvProcess = 0 then
+    Exit;
+  if AOpenProject then
+  begin
+    FClone := LvProcess;
+    FCloneFolder := LvFolder;
+    UpdateButtons;
+  end
+  else
+    CloseHandle(LvProcess);
 end;
 
-procedure TMainFrame.RemoveFromFavorites(AIndex: Integer);
+procedure TMainFrame.ToggleFavorite(const ARepository: TRepository);
 var
   LvRegistry: TRegistry;
+  LvKey: string;
 begin
   LvRegistry := TRegistry.Create;
   try
     LvRegistry.RootKey := HKEY_CURRENT_USER;
-    if LvRegistry.KeyExists(cBaseKey + '\' + FRepositoryList.Items[AIndex].RepoName) then
+    if FFavorites.TryGetValue(ARepository.RepoURL, LvKey) then
     begin
-      LvRegistry.DeleteKey(cBaseKey + '\' + FRepositoryList.Items[AIndex].RepoName);
-      LvRegistry.CloseKey;
-
-      LastClickedLinkLabelEx.FavoriteImage.Visible := False;
-      if FavoriteListLoaded then
+      if LvRegistry.DeleteKey(cBaseKey + '\' + LvKey) then
+        FFavorites.Remove(ARepository.RepoURL);
+    end
+    else
+    begin
+      // With the author, because different authors use the same repository name
+      LvKey := ARepository.Author + '/' + ARepository.RepoName;
+      if LvRegistry.OpenKey(cBaseKey + '\' + LvKey, True) then
       begin
-        FRepositoryList.Delete(AIndex);
-        if FRepositoryList.Count = 0 then
-          UpdateUI(True, cFavoriteIsEmpty)
-        else
-          UpdateUI;
+        LvRegistry.WriteString('RepoName', ARepository.RepoName);
+        LvRegistry.WriteString('RepoURL', ARepository.RepoURL);
+        LvRegistry.WriteString('Author', ARepository.Author);
+        LvRegistry.WriteString('AvatarUrl', ARepository.AvatarUrl);
+        LvRegistry.WriteString('Description', ARepository.Description);
+        LvRegistry.WriteString('Language', ARepository.Language);
+        LvRegistry.WriteInteger('StarCount', ARepository.StarCount);
+        LvRegistry.WriteInteger('ForkCount', ARepository.ForkCount);
+        LvRegistry.WriteInteger('IssuCount', ARepository.IssuCount);
+        LvRegistry.WriteDateTime('CreatedDate', ARepository.CreatedDate);
+        FFavorites.Add(ARepository.RepoURL, LvKey);
       end;
     end;
   finally
     LvRegistry.Free;
   end;
+
+  if FShowFavorites then
+    ShowFavorites
+  else
+    ControlList1.Invalidate;
 end;
 
-procedure TMainFrame.SaveToFavorites(AIndex: Integer);
+function TMainFrame.LoadFavorites: TArray<TRepository>;
 var
   LvRegistry: TRegistry;
   LvRepository: TRepository;
+  LvNames: TStringList;
 begin
-  LvRegistry := TRegistry.Create;
+  Result := [];
+  FFavorites.Clear;
+  LvNames := TStringList.Create;
+  LvRegistry := TRegistry.Create(KEY_READ);
   try
     LvRegistry.RootKey := HKEY_CURRENT_USER;
-    LvRepository := FRepositoryList.Items[AIndex];
-    if LvRegistry.OpenKey(cBaseKey + '\' + LvRepository.RepoName, True) then
+    if not LvRegistry.OpenKeyReadOnly(cBaseKey) then
+      Exit;
+    LvRegistry.GetKeyNames(LvNames);
+
+    for var LvName in LvNames do
     begin
-      LvRegistry.WriteString('RepoName', LvRepository.RepoName);
-      LvRegistry.WriteString('RepoURL', LvRepository.RepoURL);
-      LvRegistry.WriteString('Author', LvRepository.Author);
-      LvRegistry.WriteString('AvatarUrl', LvRepository.AvatarUrl);
-      LvRegistry.WriteString('Description', LvRepository.Description);
-      LvRegistry.WriteString('Language', LvRepository.Language);
-      LvRegistry.WriteInteger('StarCount', LvRepository.StarCount);
-      LvRegistry.WriteInteger('ForkCount', LvRepository.ForkCount);
-      LvRegistry.WriteInteger('IssuCount', LvRepository.IssuCount);
-      LvRegistry.WriteDateTime('CreatedDate', LvRepository.CreatedDate);
-      LvRegistry.CloseKey;
-      LastClickedLinkLabelEx.FavoriteImage.Visible := True;
-    end;
-  finally
-    LvRegistry.Free;
-  end;
-end;
-
-procedure TMainFrame.btnReloadClick(Sender: TObject);
-begin
-  RefreshList;
-end;
-
-procedure TMainFrame.InitListChrome;
-begin
-  ControlList1.AlignWithMargins := False;
-  ControlList1.BorderStyle := bsNone;
-  ControlList1.Padding.SetBounds(0,0,0,0);
-
-  ScrollBox.BevelEdges := [];
-  ScrollBox.BevelKind  := bkNone;
-  ScrollBox.BorderStyle := bsNone;
-  ScrollBox.Padding.SetBounds(0,0,0,0);
-end;
-
-procedure TMainFrame.AddRepository(const AIndex: Integer; const ARepository: TRepository; AThemingEnabled: Boolean; AColor: TColor);
-var
-  LvPanel: TPanel;
-  LblDate, LblDescription, LblStarCount, LblForkCount, LblIssueCount: TLabel;
-  ImgStars, ImgFork, ImgIssue, ImgFavorite, ImgAvatar: TImage;
-  LinkRepository: TLinkLabelEx;
-begin
-  LvPanel := TPanel.Create(Self);
-  try
-    // --- Panel (row container) ---
-    LvPanel.Name  := cPanelPrefix + AIndex.ToString;
-    LvPanel.Caption := EmptyStr;
-    LvPanel.Parent := ControlList1;
-    LvPanel.BevelEdges := [];
-    LvPanel.BevelKind  := bkNone;
-    LvPanel.BevelOuter := bvNone;
-    LvPanel.BevelInner := bvNone;
-    LvPanel.BorderStyle := bsNone;
-    LvPanel.Height := Dpi(88);
-    LvPanel.Tag := AIndex;      // used by LayoutRepositoryPanel
-    LvPanel.OnResize := PanelResize;
-    LvPanel.AutoSize := False;
-    LvPanel.Align := alTop;
-
-    if AThemingEnabled then
-    begin
-      LvPanel.StyleElements := LvPanel.StyleElements - [seClient];
-      LvPanel.ParentBackground := False;
-      LvPanel.Color := AColor;
-    end;
-
-    // --- Date label ---
-    LblDate := TLabel.Create(LvPanel);
-    with LblDate do
-    begin
-      Name := cDateLabelPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Left := Dpi(7);
-      Top  := Dpi(24);     // initial; final layout will adjust as needed
-      Caption := 'Created at ' + FormatDateTime('dd.mm.yyyy', ARepository.CreatedDate);
-      Font.Name := 'Segoe UI';   // let VCL size it per DPI; don't set Font.Height
-      ParentFont := False;
-      ShowHint := False;
-      AutoSize := True;
-      Anchors := [akLeft, akTop];
-      Font.Color := clGrayText;  // slightly themed!
-    end;
-
-    // --- Description ---
-    LblDescription := TLabel.Create(LvPanel);
-    with LblDescription do
-    begin
-      Name := cDescriptionLabelPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      AutoSize := False;        // width is set, height will be recomputed in layout
-      Left := Dpi(7);
-      Top  := Dpi(42);          // initial; final height/width set in LayoutRepositoryPanel
-      Width := Max(0, ControlList1.ClientWidth - Dpi(14));
-      WordWrap := True;
-      Caption := ARepository.Description;
-      Hint := ARepository.Description;
-      ShowHint := True;
-      Anchors := [akLeft, akTop, akRight];
-    end;
-
-    // --- Stars image ---
-    ImgStars := TImage.Create(LvPanel);
-    with ImgStars do
-    begin
-      Name := cStarsPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Width := Dpi(16);
-      Height := Dpi(16);
-      Left := Dpi(7);
-      Top  := Dpi(60); // initial; will be repositioned
-      Anchors := [akLeft, akTop];
-      LoadImageFromResource(ImgStars, 'STAR');
-    end;
-
-    // --- Stars count ---
-    LblStarCount := TLabel.Create(LvPanel);
-    with LblStarCount do
-    begin
-      Name := cStarCountPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Caption := ARepository.StarCount.ToString;
-      ParentFont := False;
-      Font.Name := 'Segoe UI';
-      AutoSize := True;
-      Left := ImgStars.Left + ImgStars.Width + Dpi(4);
-      Top  := ImgStars.Top; // will be vertically centered by layout
-      Anchors := [akLeft, akTop];
-    end;
-
-    // --- Fork image ---
-    ImgFork := TImage.Create(LvPanel);
-    with ImgFork do
-    begin
-      Name := cForkPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Width := Dpi(17);
-      Height := Dpi(16);
-      Left := LblStarCount.Left + LblStarCount.Width + Dpi(12);
-      Top  := ImgStars.Top;
-      Anchors := [akLeft, akTop];
-      LoadImageFromResource(ImgFork, 'FORK');
-    end;
-
-    // --- Fork count ---
-    LblForkCount := TLabel.Create(LvPanel);
-    with LblForkCount do
-    begin
-      Name := cForkCountPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Caption := ARepository.ForkCount.ToString;
-      ParentFont := False;
-      Font.Name := 'Segoe UI';
-      AutoSize := True;
-      Left := ImgFork.Left + ImgFork.Width + Dpi(4);
-      Top  := ImgFork.Top;
-      Anchors := [akLeft, akTop];
-    end;
-
-    // --- Issue image ---
-    ImgIssue := TImage.Create(LvPanel);
-    with ImgIssue do
-    begin
-      Name := cIssuePrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Width := Dpi(17);
-      Height := Dpi(16);
-      Left := LblForkCount.Left + LblForkCount.Width + Dpi(12);
-      Top  := ImgStars.Top;
-      Anchors := [akLeft, akTop];
-      LoadImageFromResource(ImgIssue, 'ISSUE');
-    end;
-
-    // --- Issue count ---
-    LblIssueCount := TLabel.Create(LvPanel);
-    with LblIssueCount do
-    begin
-      Name := cIssueCountPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Caption := ARepository.IssuCount.ToString;
-      ParentFont := False;
-      Font.Name := 'Segoe UI';
-      AutoSize := True;
-      Left := ImgIssue.Left + ImgIssue.Width + Dpi(4);
-      Top  := ImgIssue.Top;
-      Anchors := [akLeft, akTop];
-    end;
-
-    // --- Repository link (clickable) ---
-    LinkRepository := TLinkLabelEx.Create(LvPanel);
-    with LinkRepository do
-    begin
-      Name := cLinkLablePrefix + AIndex.ToString;
-      Parent := LvPanel;
-      AutoSize := False;
-      Left := Dpi(7);
-      Top  := Dpi(5);
-      Width := Dpi(150);   // initial; LayoutRepositoryPanel will expand it to avatar
-      Height := Dpi(19);
-      ListIndex := AIndex;
-      TabOrder := 0;
-      ParentColor := False;
-      ParentFont := True;
-      StyleElements := [seBorder];
-
-      LinkColor    := clMenuHighlight;
-      HoverColor   := clHighlight;
-      VisitedColor := clGray;
-
-      RegistryKeyName := ARepository.RepoName;
-      CloneURL := ARepository.RepoURL + '.git';
-      CaptionEx := ARepository.Author.TrimRight(['/']) + '/' + ARepository.RepoName;
-
-      Anchors := [akLeft, akTop, akRight];
-      OnClick := LinkLabel_RepositoryLinkClick;
-      PopupMenu := PopupMenuRepoPanel;
-    end;
-
-    // --- Favorite icon (right-aligned on the stats row) ---
-    ImgFavorite := TImage.Create(LvPanel);
-    LinkRepository.FavoriteImage := ImgFavorite;
-    with ImgFavorite do
-    begin
-      Name := cFavoritePrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Transparent := True;
-      Width := Dpi(12);
-      Height := Dpi(12);
-      Left := LvPanel.ClientWidth - Width - Dpi(5); // initial; layout will re-place
-      Top  := Dpi(80);
-      Anchors := [akTop, akRight];
-      LoadImageFromResource(ImgFavorite, 'FAV');
-      Visible := IsAlreadyFavorite(LinkRepository);
-      ShowHint := True;
-      Hint := 'Stored in favorite list.';
-    end;
-
-    // --- Avatar (top-right) ---
-    ImgAvatar := TImage.Create(LvPanel);
-    with ImgAvatar do
-    begin
-      Name := cAvatarPrefix + AIndex.ToString;
-      Parent := LvPanel;
-      Cursor := crHandPoint;
-      Width  := Dpi(35);
-      Height := Dpi(35);
-      Stretch := True;
-      LoadImageFromURL(ARepository.AvatarUrl);
-      Tag := AIndex;
-      OnClick := ImgClick;
-      Hint := ARepository.Author;
-      Anchors := [akTop, akRight];
-      Left := LvPanel.ClientWidth - Width - Dpi(5); // initial; layout will set precisely
-      Top  := Dpi(3);
-    end;
-
-    LayoutRepositoryPanel(LvPanel);
-  finally
-    ControlList1.Height := ControlList1.Height + LvPanel.Height + 1;
-  end;
-end;
-
-procedure TMainFrame.LoadImageFromResource(const AImage: TImage; const AResourceName: string);
-begin
-  AImage.Picture.Bitmap.LoadFromResourceName(HInstance, AResourceName);
-  AImage.Stretch := True;
-  AImage.Proportional := True;
-end;
-
-function TMainFrame.LoadFavorites: Boolean;
-var
-  LvRegistry: TRegistry;
-  LvRepository: TRepository;
-  LvTempList: TStringList;
-begin
-  Result := False;
-  LvRegistry := TRegistry.Create;
-  try
-    LvRegistry.RootKey := HKEY_CURRENT_USER;
-    if LvRegistry.OpenKeyReadOnly(cBaseKey) then
-    begin
-      LvTempList:= TStringList.Create;
+      if SameText(LvName, cSettingsKeyName) or not LvRegistry.OpenKeyReadOnly(cBaseKey + '\' + LvName) then
+        Continue;
       try
-        LvRegistry.GetKeyNames(LvTempList);
-        LvTempList.Delete(LvTempList.IndexOf('GithubTrendingsSettings'));
-
-        if LvTempList.IsEmpty then
-          UpdateUI(True, cFavoriteIsEmpty)
-        else
-        begin
-          FRepositoryList.Clear;
-
-          for var LvRepoName in LvTempList do
-          begin
-            if LvRepoName.ToLower.Equals(RightStr(cSettingsPath, Length(cSettingsPath) - 1).ToLower) then
-              Continue;
-
-            if LvRegistry.OpenKeyReadOnly(cBaseKey + '\' + LvRepoName.Trim) then
-            begin
-              LvRepository := Default(TRepository);
-
-              LvRepository.RepoName  := LvRegistry.ReadString('RepoName');
-              LvRepository.RepoURL   := LvRegistry.ReadString('RepoURL');
-              LvRepository.Author    := LvRegistry.ReadString('Author');
-              LvRepository.AvatarUrl := LvRegistry.ReadString('AvatarUrl');
-              LvRepository.Description := LvRegistry.ReadString('Description');
-              LvRepository.Language    := LvRegistry.ReadString('Language');
-              LvRepository.StarCount   := LvRegistry.ReadInteger('StarCount');
-              LvRepository.ForkCount   := LvRegistry.ReadInteger('ForkCount');
-              LvRepository.IssuCount   := LvRegistry.ReadInteger('IssuCount');
-              LvRepository.CreatedDate := LvRegistry.ReadDateTime('CreatedDate');
-
-              FRepositoryList.Add(LvRepository);
-            end;
-            LvRegistry.CloseKey;
-          end;
-          UpdateUI;
-        end;
-      finally
-        LvRegistry.CloseKey;
-        LvTempList.Free;
+        LvRepository := Default(TRepository);
+        LvRepository.RepoName := LvRegistry.ReadString('RepoName');
+        LvRepository.RepoURL := LvRegistry.ReadString('RepoURL');
+        LvRepository.Author := LvRegistry.ReadString('Author');
+        LvRepository.AvatarUrl := LvRegistry.ReadString('AvatarUrl');
+        LvRepository.Description := LvRegistry.ReadString('Description');
+        LvRepository.Language := LvRegistry.ReadString('Language');
+        LvRepository.StarCount := LvRegistry.ReadInteger('StarCount');
+        LvRepository.ForkCount := LvRegistry.ReadInteger('ForkCount');
+        LvRepository.IssuCount := LvRegistry.ReadInteger('IssuCount');
+        LvRepository.CreatedDate := LvRegistry.ReadDateTime('CreatedDate');
+      except
+        on E: ERegistryException do
+          Continue; // one damaged entry must not hide the others
+      end;
+      if LvRepository.IsValid then
+      begin
+        FFavorites.AddOrSetValue(LvRepository.RepoURL, LvName);
+        Result := Result + [LvRepository];
       end;
     end;
   finally
     LvRegistry.Free;
+    LvNames.Free;
   end;
 end;
+
+{$ENDREGION}
 
 { TStyleNotifier }
+
 procedure TStyleNotifier.ChangedTheme;
-var
-  LvThemingService: IOTAIDEThemingServices;
 begin
-  if Assigned(MainFrame) and Supports(BorlandIDEServices, IOTAIDEThemingServices, LvThemingService) then
-  begin
-    MainFrame.UpdateUI;
-    LvThemingService.ApplyTheme(MainFrame);
-  end;
+  if Assigned(MainFrame) then
+    MainFrame.ApplyTheme;
 end;
 
 procedure TStyleNotifier.ChangingTheme;

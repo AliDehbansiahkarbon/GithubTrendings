@@ -31,19 +31,20 @@ object Frm_Settings: TFrm_Settings
     object edt_GitPath: TEdit
       Left = 95
       Top = 37
-      Width = 282
+      Width = 252
       Height = 23
       TabOrder = 0
       Text = 'C:\Program Files\Git\bin\git.exe'
       TextHint = 'C:\Program Files\Git\bin\git.exe'
     end
     object Button1: TButton
-      Left = 348
-      Top = 39
+      Left = 351
+      Top = 37
       Width = 26
-      Height = 19
+      Height = 23
       Caption = '...'
       TabOrder = 1
+      OnClick = Button1Click
     end
   end
   object GroupBox2: TGroupBox
@@ -109,16 +110,10 @@ object Frm_Settings: TFrm_Settings
     object cbb_Lang: TComboBox
       Left = 117
       Top = 80
-      Width = 74
+      Width = 90
       Height = 23
       Style = csDropDownList
-      ItemIndex = 0
       TabOrder = 2
-      Text = 'Pascal'
-      Items.Strings = (
-        'Pascal'
-        'C/C++'
-        'SQL')
     end
     object chk_StartupLoad: TCheckBox
       Left = 18

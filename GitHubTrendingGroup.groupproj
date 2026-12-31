@@ -1,0 +1,48 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{7B6B7C39-3C0A-4B57-8F6C-2D4B7E0F9A11}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="GitHubTrendingFetcher.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="GitHubTrendingPlugin.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="GitHubTrendingFetcher">
+        <MSBuild Projects="GitHubTrendingFetcher.dproj"/>
+    </Target>
+    <Target Name="GitHubTrendingPlugin">
+        <MSBuild Projects="GitHubTrendingPlugin.dproj"/>
+    </Target>
+    <Target Name="GitHubTrendingFetcher:Clean">
+        <MSBuild Projects="GitHubTrendingFetcher.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="GitHubTrendingPlugin:Clean">
+        <MSBuild Projects="GitHubTrendingPlugin.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="GitHubTrendingFetcher:Make">
+        <MSBuild Projects="GitHubTrendingFetcher.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="GitHubTrendingPlugin:Make">
+        <MSBuild Projects="GitHubTrendingPlugin.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="GitHubTrendingFetcher;GitHubTrendingPlugin"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="GitHubTrendingFetcher:Clean;GitHubTrendingPlugin:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="GitHubTrendingFetcher:Make;GitHubTrendingPlugin:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>

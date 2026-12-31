@@ -26,6 +26,7 @@ type
     function LoadFromRegistry: TSingletonSettings;
   public
     class procedure RegisterFormClassForTheming(const AFormClass: TCustomFormClass; const Component: TComponent); static;
+    class procedure ReleaseInstance; static;
     class property Instance: TSingletonSettings read GetInstance;
 
     property GitPath: string read FGitPath write FGitPath;
@@ -50,9 +51,10 @@ type
     procedure Btn_CloseClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure Btn_SaveClick(Sender: TObject);
+    procedure Button1Click(Sender: TObject);
   private
     procedure LoadSettings;
-    procedure SaveSettings;
+    function SaveSettings: Boolean;
   public
     { Public declarations }
   end;
@@ -71,8 +73,23 @@ end;
 
 procedure TFrm_Settings.Btn_SaveClick(Sender: TObject);
 begin
-  SaveSettings;
-  Close;
+  if SaveSettings then
+    Close;
+end;
+
+procedure TFrm_Settings.Button1Click(Sender: TObject);
+var
+  LvDialog: TOpenDialog;
+begin
+  LvDialog := TOpenDialog.Create(nil);
+  try
+    LvDialog.Filter := 'git.exe|git.exe';
+    LvDialog.InitialDir := ExtractFilePath(edt_GitPath.Text);
+    if LvDialog.Execute then
+      edt_GitPath.Text := LvDialog.FileName;
+  finally
+    LvDialog.Free;
+  end;
 end;
 
 procedure TFrm_Settings.FormCreate(Sender: TObject);
@@ -82,6 +99,7 @@ end;
 
 procedure TFrm_Settings.LoadSettings;
 begin
+  cbb_Lang.Items.AddStrings(cLanguages);
   var LvSetting := TSingletonSettings.Instance.LoadFromRegistry;
   edt_GitPath.Text := LvSetting.GitPath;
   chk_StartupLoad.Checked := LvSetting.StartupLoad;
@@ -89,16 +107,18 @@ begin
   cbb_Lang.ItemIndex := LvSetting.DefaultLanguageIndex; 
 end;
 
-procedure TFrm_Settings.SaveSettings;
+function TFrm_Settings.SaveSettings: Boolean;
 var
   LvRegistry: TRegistry;
 begin
-  if not FileExists(edt_GitPath.Text) then
+  // Empty means the git that is in the PATH
+  Result := (Trim(edt_GitPath.Text) = '') or FileExists(edt_GitPath.Text);
+  if not Result then
   begin
     ShowMessage('Git.exe could not be found!');
     Exit;
   end;
- 
+
   LvRegistry := TRegistry.Create;
   try
     LvRegistry.RootKey := HKEY_CURRENT_USER;
@@ -135,11 +155,16 @@ begin
   Result := FInstance;
 end;
 
+class procedure TSingletonSettings.ReleaseInstance;
+begin
+  FreeAndNil(FInstance);
+end;
+
 function TSingletonSettings.LoadFromRegistry: TSingletonSettings;
 var
   LvRegistry: TRegistry;
 begin
-  Result := FInstance;
+  Result := Self;
   LvRegistry := TRegistry.Create;
   try
     LvRegistry.RootKey := HKEY_CURRENT_USER;
@@ -178,5 +203,10 @@ begin
     end;
   end;
 end;
+
+initialization
+
+finalization
+  TSingletonSettings.ReleaseInstance;
 
 end.
